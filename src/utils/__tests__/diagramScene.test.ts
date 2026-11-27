@@ -11,13 +11,14 @@ import { convergingCurvatures, fixedPostContinuousScene, spotCenter } from "@/sr
 
 const spot = (depth: CourtSpot["depth"], side: CourtSpot["side"]): CourtSpot => ({ depth, side });
 const CORNERS = [spot("fond", "gauche"), spot("fond", "droite"), spot("avant", "gauche"), spot("avant", "droite")];
+const targets = (...spots: CourtSpot[]) => spots.map((zone) => ({ zone }));
 
 function continuous(overrides: Partial<FixedPostContinuous> = {}): FixedPostContinuous {
   return {
     schemaVersion: 1,
     kind: "poste_fixe",
     distribution: "volant_continu",
-    fixedPosts: [{ player: "B", zone: spot("avant", "gauche"), targets: CORNERS }],
+    fixedPosts: [{ player: "B", zone: spot("avant", "gauche"), targets: targets(...CORNERS) }],
     order: "aleatoire",
     ending: "boucle",
     generatedText: "",
@@ -26,7 +27,10 @@ function continuous(overrides: Partial<FixedPostContinuous> = {}): FixedPostCont
 }
 
 test("une flèche de retour par zone d'envoi, de la petite pastille vers le relanceur", () => {
-  const scene = fixedPostContinuousScene(continuous(), 2);
+  // Coups attendus : une seule flèche par zone, même avec plusieurs coups.
+  const withShots = continuous();
+  withShots.fixedPosts[0].targets[0] = { zone: CORNERS[0], returnShots: ["smash", "degagement"] };
+  const scene = fixedPostContinuousScene(withShots, 2);
   const post = spotCenter(spot("avant", "gauche"), 1);
   assert.equal(scene.arrows.length, 4);
   for (const arrow of scene.arrows) {
@@ -71,8 +75,8 @@ test("« Dans l'ordre » : les pastilles portent le numéro d'envoi", () => {
 test("plusieurs postes : chaque retour va vers le relanceur qui a envoyé dans la zone", () => {
   const sequence = continuous({
     fixedPosts: [
-      { player: "A", zone: spot("avant", "gauche"), targets: [spot("fond", "droite")] },
-      { player: "B", zone: spot("avant", "droite"), targets: [spot("fond", "gauche"), spot("fond", "droite")] },
+      { player: "A", zone: spot("avant", "gauche"), targets: targets(spot("fond", "droite")) },
+      { player: "B", zone: spot("avant", "droite"), targets: targets(spot("fond", "gauche"), spot("fond", "droite")) },
     ],
   });
   const scene = fixedPostContinuousScene(sequence, 3);
@@ -99,7 +103,7 @@ test("les flèches qui convergent ont des courbures différentes quand elles son
 
 test("4 coins : aucune paire de flèches presque superposées n'a la même courbure", () => {
   const scene = fixedPostContinuousScene(
-    continuous({ fixedPosts: [{ player: "B", zone: spot("avant", "droite"), targets: [...CORNERS, spot("milieu", "droite")] }] }),
+    continuous({ fixedPosts: [{ player: "B", zone: spot("avant", "droite"), targets: targets(...CORNERS, spot("milieu", "droite")) }] }),
     2,
   );
   const angle = (a: (typeof scene.arrows)[number]) => Math.atan2(a.from.y - a.to.y, a.from.x - a.to.x);

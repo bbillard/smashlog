@@ -9,8 +9,10 @@ import { FixedPostSequence } from "@/src/types/index";
 import { distributionLabel, endingLabel } from "@/src/utils/exerciseSequence";
 import {
   continuousWorkers,
+  expectedShots,
   feedersSentence,
   isMultishuttleOrdered,
+  returnShotsListText,
   sendNumber,
   shuttlesLabel,
   spotKey,
@@ -30,7 +32,8 @@ interface FixedPostDetailsProps {
  * Section de la fiche exercice qui remplace la frise de séquence en mode
  * « Poste fixe » :
  * - volant continu : « Poste fixe », chaque relanceur avec sa position et
- *   ses zones d'envoi (numérotées en « Dans l'ordre »), le ou les joueurs
+ *   ses zones d'envoi (numérotées en « Dans l'ordre », suivies des coups
+ *   attendus comme la liste sous le schéma), le ou les joueurs
  *   qui travaillent ; badges distribution et fin ;
  * - multivolant : « Frappes de A », une ligne par frappe, distributeurs ;
  *   badges distribution et volants par passage.
@@ -43,6 +46,8 @@ export function FixedPostDetails({ sequence, playersCount }: FixedPostDetailsPro
   const secondBadge = multishuttle
     ? `${shuttlesLabel(sequence.shuttlesPerRound)}${isMultishuttleOrdered(sequence) ? "" : " · aléatoire"}`
     : endingLabel(sequence);
+  const withShots =
+    !multishuttle && sequence.fixedPosts.some((p) => p.targets.some((t) => expectedShots(t).length > 0));
 
   return (
     <SectionCard>
@@ -85,17 +90,24 @@ export function FixedPostDetails({ sequence, playersCount }: FixedPostDetailsPro
                   {post.player} {spotLocative(post.zone)}
                 </Text>
               </View>
-              <View style={styles.targets}>
+              {/* Avec des coups attendus, une zone par ligne (« Fond gauche · smash, dégagement »). */}
+              <View style={[styles.targets, withShots ? styles.targetsColumn : null]}>
                 {post.targets.map((target) => {
-                  const number = sendNumber(sequence, post.player, target);
+                  const number = sendNumber(sequence, post.player, target.zone);
+                  const shots = expectedShots(target);
                   return (
-                    <View key={spotKey(target)} style={styles.target}>
+                    <View key={spotKey(target.zone)} style={styles.target}>
                       {number !== undefined ? (
                         <ShotNumberBadge kind="shot" number={number} player={post.player} size={20} />
                       ) : (
                         <ShotNumberBadge kind="send" player={post.player} size={20} />
                       )}
-                      <Text style={[styles.targetText, { color: theme.text }]}>{spotLabel(target)}</Text>
+                      <Text style={[styles.targetText, { color: theme.text }]}>
+                        {spotLabel(target.zone)}
+                        {shots.length > 0 ? (
+                          <Text style={{ color: theme.secondaryText }}> · {returnShotsListText(shots)}</Text>
+                        ) : null}
+                      </Text>
                     </View>
                   );
                 })}
@@ -163,6 +175,9 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 8,
     paddingLeft: 38,
+  },
+  targetsColumn: {
+    flexDirection: "column",
   },
   target: {
     flexDirection: "row",

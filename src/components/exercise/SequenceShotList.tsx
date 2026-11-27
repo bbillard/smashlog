@@ -35,7 +35,7 @@ const ROW_GAP = 2;
 const COLUMN_GAP = 12;
 /** Largeur d'une colonne à l'écran : la 3e colonne dépasse du bord droit. */
 const SCREEN_COLUMN_RATIO = 0.46;
-/** Une seule colonne (multivolant) : la colonne suivante dépasse aussi du bord droit. */
+/** Une seule colonne (multivolant, coups attendus) : la colonne suivante dépasse aussi du bord droit. */
 const SINGLE_COLUMN_RATIO = 0.9;
 
 /** Hauteur fixe de la grille à l'écran (3 lignes). */
@@ -44,8 +44,9 @@ export const SCREEN_LIST_HEIGHT = LIST_ROWS * ROW_HEIGHT + (LIST_ROWS - 1) * ROW
 /**
  * Liste sous le terrain (écran 5 bis) : une ligne par coup (pastille
  * numérotée à la couleur du joueur, coup en gras, direction en gris), puis la
- * ligne de fin. En poste fixe : zones d'envoi (pastille flèche ou numéro) ou
- * frappes du multivolant sur une seule colonne (lignes longues).
+ * ligne de fin. En poste fixe : zones d'envoi (pastille flèche ou numéro,
+ * coups attendus en gris) ou frappes du multivolant ; une seule colonne pour
+ * les lignes longues.
  * Répartition calculée par listColumns (src/utils/diagramLayout.ts).
  */
 export function SequenceShotList({ sequence, mode, width }: SequenceShotListProps) {
@@ -139,7 +140,7 @@ function ListRow({ item, wrap = false }: { item: SequenceListItem; wrap?: boolea
       <View
         style={[styles.row, wrap ? styles.rowWrap : styles.rowFixed]}
         accessible
-        accessibilityLabel={`${item.number !== undefined ? `Envoi ${item.number}` : "Envoi"} du joueur ${item.player} vers : ${item.label}`}
+        accessibilityLabel={`${item.number !== undefined ? `Envoi ${item.number}` : "Envoi"} du joueur ${item.player} vers : ${item.label}${item.detail ? `, coups attendus : ${item.detail}` : ""}`}
       >
         {item.number !== undefined ? (
           <ShotNumberBadge kind="shot" number={item.number} player={item.player} />
@@ -148,6 +149,7 @@ function ListRow({ item, wrap = false }: { item: SequenceListItem; wrap?: boolea
         )}
         <Text style={styles.shot} numberOfLines={lines}>
           {item.label}
+          {item.detail ? <Text style={styles.direction}> · {item.detail}</Text> : null}
         </Text>
       </View>
     );

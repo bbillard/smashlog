@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourtZonePicker } from "@/src/components/exercise/CourtZonePicker";
 import { SectionLabel } from "@/src/components/exercise/ExpressEntryParts";
-import { DIRECTION_SLOTS, SHOTS } from "@/src/data/shots";
+import { ShotGrid } from "@/src/components/exercise/ShotGrid";
+import { DIRECTION_SLOTS } from "@/src/data/shots";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
 import { fonts } from "@/src/theme/typography";
 import { CourtSpot, CourtZone, MultishuttleStrike, SequencePlayer, ShotDirection, ShotId } from "@/src/types/index";
@@ -42,7 +43,7 @@ const ZONE_PHRASES: Record<CourtZone, string> = {
  * Panneau « Ajouter une frappe » du multivolant (écran M2), par-dessus la
  * modale (overlay, comme ShotPicker) :
  * - « Depuis » : mini demi-terrain du joueur qui travaille, une zone ;
- * - « Coup » : la même grille de 12 coups, toujours à la même place ; un coup
+ * - « Coup » : la même grille de 12 coups (ShotGrid), toujours à la même place ; un coup
  *   est disponible si ses zones de départ contiennent la profondeur de la
  *   zone « Depuis » ; services toujours grisés ; « Au choix » jamais ;
  * - « Direction » (optionnelle) : Droit / Croisé / Centre sur un côté,
@@ -123,38 +124,11 @@ export function StrikePicker({
 
           <View style={styles.section}>
             <SectionLabel hint={from ? `possibles depuis ${ZONE_PHRASES[from.depth]}` : "choisis d'abord la zone"}>Coup</SectionLabel>
-            <View style={styles.grid}>
-              {SHOTS.map((def) => {
-                const available = isStrikeShotAvailable(def.id, from);
-                const selected = def.id === shot;
-                return (
-                  <Pressable
-                    key={def.id}
-                    disabled={!available}
-                    onPress={() => setShot(def.id)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected, disabled: !available }}
-                    style={[
-                      styles.gridCell,
-                      {
-                        borderColor: selected ? theme.primary : theme.border,
-                        backgroundColor: selected ? "rgba(206,255,0,0.1)" : "transparent",
-                        borderStyle: def.id === "au_choix" && !selected ? "dashed" : "solid",
-                        opacity: available ? 1 : 0.3,
-                      },
-                    ]}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      style={[styles.cellText, { color: selected ? theme.primary : theme.text }]}
-                    >
-                      {def.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ShotGrid
+              selected={shot ? [shot] : []}
+              isAvailable={(id) => isStrikeShotAvailable(id, from)}
+              onPress={setShot}
+            />
           </View>
 
           <View style={styles.section}>

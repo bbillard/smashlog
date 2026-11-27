@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { CourtZonePicker, ZoneCellState } from "@/src/components/exercise/CourtZonePicker";
@@ -11,26 +12,32 @@ import {
   expressStyles,
 } from "@/src/components/exercise/ExpressEntryParts";
 import { PlayerBadge } from "@/src/components/exercise/PlayerBadge";
+import { ReturnShotsPicker } from "@/src/components/exercise/ReturnShotsPicker";
 import { SEQUENCE_PLAYER_COLORS } from "@/src/constants/sequenceColors";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
 import { fonts } from "@/src/theme/typography";
-import { SequenceEnding } from "@/src/types/index";
-import { sequencePlayers } from "@/src/utils/exerciseSequence";
+import { CourtSpot, SequenceEnding } from "@/src/types/index";
+import { sequencePlayers, shotLabel } from "@/src/utils/exerciseSequence";
 import {
   FixedPostContinuousDraft,
   addFixedPost,
   canAddFixedPost,
   continuousWorkers,
+  expectedShots,
+  findInvalidReturnShots,
   isFixedPostZoneTaken,
   joinPlayers,
   removeFixedPost,
   resetFixedPostOrder,
+  sameSpot,
   sendNumber,
   setContinuousEnding,
   setFixedPostOrder,
   setFixedPostPlayer,
   setFixedPostZone,
+  setTargetReturnShots,
   spotKey,
+  spotLabel,
   toggleFixedPostTarget,
   unnumberedTargetCount,
   workersHint,
@@ -61,8 +68,10 @@ const ENDING_OPTIONS: readonly { value: SequenceEnding; label: string; hint: str
  *    son camp), au plus playersCount − 1 ;
  * 2. pour chaque poste, « Envoie vers » : plusieurs zones du demi-terrain
  *    opposé, surlignées à la couleur du relanceur ;
- * 3. ordre des envois (aléatoire / dans l'ordre, numérotation globale) ;
- * 4. fin (en boucle / finir le point).
+ * 3. coups attendus du joueur qui travaille, optionnels, zone par zone
+ *    (panneau ReturnShotsPicker) ;
+ * 4. ordre des envois (aléatoire / dans l'ordre, numérotation globale) ;
+ * 5. fin (en boucle / finir le point).
  * Toutes les règles sont dans src/utils/fixedPost.ts.
  */
 export function FixedPostEditor({ frame, value: draft, onChange, playersCount }: FixedPostEditorProps) {
@@ -72,9 +81,31 @@ export function FixedPostEditor({ frame, value: draft, onChange, playersCount }:
   const ordered = draft.order === "ordre";
   const unnumbered = unnumberedTargetCount(draft);
   const workersName = workers.length > 0 ? joinPlayers(workers) : "du joueur qui travaille";
+  const [panel, setPanel] = useState<{ postIndex: number; zone: CourtSpot } | null>(null);
+  const invalidShots = findInvalidReturnShots(draft);
+  const several = draft.fixedPosts.length > 1;
+  const workersLabel =
+    workers.length > 0 ? `Joueur${workers.length > 1 ? "s" : ""} ${joinPlayers(workers)}` : "Joueur qui travaille";
+  const panelTarget = panel ? draft.fixedPosts[panel.postIndex]?.targets.find((t) => sameSpot(t.zone, panel.zone)) : undefined;
+
+  const overlay =
+    panel && panelTarget ? (
+      <ReturnShotsPicker
+        key={`${panel.postIndex}-${spotKey(panel.zone)}`}
+        zone={panel.zone}
+        workersLabel={workersLabel}
+        initial={panelTarget.returnShots}
+        onValidate={(shots) => {
+          onChange(setTargetReturnShots(draft, panel.postIndex, panel.zone, shots));
+          setPanel(null);
+        }}
+        onClose={() => setPanel(null)}
+      />
+    ) : null;
+  const hasTargets = draft.fixedPosts.some((p) => p.targets.length > 0);
 
   return (
-    <ExpressLayout {...frame}>
+    <ExpressLayout {...frame} overlay={overlay}>
       <View style={expressStyles.section}>
         <SectionLabel hint="relanceurs qui ne bougent pas">Postes fixes</SectionLabel>
         {draft.fixedPosts.map((post, index) => {
@@ -88,7 +119,7 @@ export function FixedPostEditor({ frame, value: draft, onChange, playersCount }:
           });
           const targetCells: Record<string, ZoneCellState> = {};
           post.targets.forEach((t) => {
-            targetCells[spotKey(t)] = { selected: true, player: post.player, number: sendNumber(draft, post.player, t) };
+            targetCells[spotKey(t.zone)] = { selected: true, player: post.player, number: sendNumber(draft, post.player, t.zone) };
           });
           return (
             <View key={index} style={[styles.postCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -157,6 +188,54 @@ export function FixedPostEditor({ frame, value: draft, onChange, playersCount }:
         ) : null}
         <Text style={[expressStyles.hint, { color: theme.secondaryText }]}>{workersHint(workers)}</Text>
       </View>
+
+      {/* Coups attendus : une ligne par zone d'envoi, ajoutée / retirée avec la zone. */}
+      {hasTargets ? (
+        <View style={expressStyles.section}>
+          <SectionLabel hint="optionnel">{`Coups attendus de ${workers.length > 0 ? joinPlayers(workers) : "…"}`}</SectionLabel>
+          {draft.fixedPosts.map((post, postIndex) =>
+            post.targets.map((target) => {
+              const shots = expectedShots(target);
+              const invalid = invalidShots.some((e) => e.player === post.player && sameSpot(e.zone, target.zone));
+              return (
+                <Pressable
+                  key={`${post.player}-${spotKey(target.zone)}`}
+                  onPress={() => setPanel({ postIndex, zone: target.zone })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Coups attendus depuis ${spotLabel(target.zone)}${several ? `, envoi de ${post.player}` : ""} : ${
+                    shots.length > 0 ? shots.map(shotLabel).join(", ") : "au choix"
+                  }`}
+                  style={[
+                    styles.shotsRow,
+                    { backgroundColor: theme.surface, borderColor: invalid ? theme.danger : theme.border },
+                  ]}
+                >
+                  {several ? <PlayerBadge player={post.player} size={20} weight="bold" /> : null}
+                  <Text style={[styles.shotsZone, { color: theme.text }]} numberOfLines={1}>
+                    {spotLabel(target.zone)}
+                  </Text>
+                  <View style={styles.chips}>
+                    {invalid ? (
+                      <Text style={[styles.chipMuted, { color: theme.danger }]}>À corriger</Text>
+                    ) : shots.length > 0 ? (
+                      shots.map((shot) => (
+                        <View key={shot} style={styles.chip}>
+                          <Text style={[styles.chipText, { color: theme.primary }]}>{shotLabel(shot)}</Text>
+                        </View>
+                      ))
+                    ) : (
+                      <View style={[styles.chip, styles.chipNeutral]}>
+                        <Text style={[styles.chipMuted, { color: theme.secondaryText }]}>Au choix</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={theme.secondaryText} />
+                </Pressable>
+              );
+            }),
+          )}
+        </View>
+      ) : null}
 
       <View style={expressStyles.section}>
         <SectionLabel>Ordre des envois</SectionLabel>
@@ -235,6 +314,44 @@ const styles = StyleSheet.create({
   postTitle: {
     fontSize: 15,
     fontFamily: fonts.displayBold,
+  },
+  shotsRow: {
+    minHeight: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  shotsZone: {
+    width: 96,
+    fontSize: 13,
+    fontFamily: fonts.bodySemiBold,
+  },
+  chips: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  chip: {
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: "rgba(206,255,0,0.12)",
+  },
+  chipNeutral: {
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  chipText: {
+    fontSize: 12,
+    fontFamily: fonts.bodySemiBold,
+  },
+  chipMuted: {
+    fontSize: 12,
+    fontFamily: fonts.bodyMedium,
   },
   removeButton: {
     width: 44,

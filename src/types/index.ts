@@ -119,10 +119,29 @@ export interface ShotSequence extends SequenceBase {
 
 // Cas 2 — « Poste fixe » (défini ici, implémenté par le ticket dédié).
 
+/**
+ * Zone d'envoi d'un poste fixe (ticket « Poste fixe (volant continu) — coups
+ * attendus du joueur qui travaille par zone d'envoi »).
+ */
+export interface FixedPostTarget {
+  /** Zone, du point de vue du joueur qui travaille. */
+  zone: CourtSpot;
+  /**
+   * Coups attendus du joueur qui travaille depuis cette zone (plusieurs
+   * possibles). Absent ou vide = « Au choix ». Pas de direction : le retour
+   * vise toujours le poste fixe.
+   */
+  returnShots?: ShotId[];
+}
+
 export interface FixedPost {
   player: SequencePlayer;
   zone: CourtSpot;
-  targets: CourtSpot[];
+  /**
+   * Zones d'envoi. Ancien format `CourtSpot[]` (avant les coups attendus)
+   * converti à la relecture (parseFixedPostTarget, src/utils/fixedPost.ts).
+   */
+  targets: FixedPostTarget[];
 }
 
 export interface OrderedSend {

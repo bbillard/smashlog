@@ -174,7 +174,7 @@ export function fixedPostContinuousScene(
 
   sequence.fixedPosts.forEach((post) => {
     post.targets.forEach((target) => {
-      zones.push({ key: `t${post.player}-${spotKey(target)}`, player: post.player, emphasis: "target", ...spotRect(target, 0) });
+      zones.push({ key: `t${post.player}-${spotKey(target.zone)}`, player: post.player, emphasis: "target", ...spotRect(target.zone, 0) });
     });
   });
   sequence.fixedPosts.forEach((post) => {
