@@ -1,8 +1,8 @@
 import { SHOTS_BY_ID } from "@/src/data/shots";
-import { CourtSide, Exercise, ExerciseSequence, ShotDirection } from "@/src/types/index";
+import { CourtSide, CourtZone, Exercise, ExerciseSequence, SequencePlayer, ShotDirection, ShotId } from "@/src/types/index";
 import { slugify } from "@/src/utils/diagramLayout";
 import { normalizeSearchText } from "@/src/utils/exerciseLibrary";
-import { isExpressDraftValid, parseExerciseSequence } from "@/src/utils/expressEntry";
+import { finalizeExpressDraft, parseExerciseSequence } from "@/src/utils/expressEntry";
 import { MAX_SHUTTLES_PER_ROUND, MIN_SHUTTLES_PER_ROUND } from "@/src/utils/fixedPost";
 
 /**
@@ -103,28 +103,119 @@ const ORIENTATIONS: readonly NonNullable<Exercise["orientation"]>[] = ["simple",
 const PLAYERS_COUNTS: readonly Exercise["playersCount"][] = [1, 2, 3, 4];
 const DIRECTIONS: readonly ShotDirection[] = ["droit", "croise", "centre", "gauche", "droite"];
 const SIDES: readonly CourtSide[] = ["gauche", "centre", "droite"];
+const DEPTHS: readonly CourtZone[] = ["avant", "milieu", "fond"];
+const PLAYERS: readonly SequencePlayer[] = ["A", "B", "C", "D"];
 const ENDINGS = ["boucle", "finir_point"];
+const ORDERS = ["ordre", "aleatoire"];
+
+/**
+ * Identifiant présent dans le référentiel des coups. Clé PROPRE de
+ * SHOTS_BY_ID : construit avec Object.fromEntries, il hérite des clés du
+ * prototype, et `"constructor" in SHOTS_BY_ID` est vrai. Sans ce contrôle,
+ * un fichier contenant `shot: "constructor"` passerait la relecture puis
+ * ferait planter la validation (SHOTS_BY_ID["constructor"].startZones),
+ * refusant tout le fichier au lieu d'importer l'exercice sans séquence.
+ * Corrigé ici côté import uniquement : les relectures du stockage ne sont
+ * pas modifiées.
+ */
+function isKnownShotId(value: unknown): value is ShotId {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(SHOTS_BY_ID, value);
+}
+
+function isPlayer(value: unknown): boolean {
+  return PLAYERS.includes(value as SequencePlayer);
+}
+
+function isSpot(value: unknown): boolean {
+  return isRecord(value) && DEPTHS.includes(value.depth as CourtZone) && SIDES.includes(value.side as CourtSide);
+}
+
+function optionalIn(value: unknown, allowed: readonly unknown[]): boolean {
+  return value === undefined || allowed.includes(value);
+}
+
+/** Ids textuels et uniques : un doublon fausserait les erreurs par coup et les clés de liste. */
+function hasUniqueIds(items: readonly unknown[]): boolean {
+  const ids = items.map((item) => (isRecord(item) ? item.id : undefined));
+  return ids.every((id) => typeof id === "string") && new Set(ids).size === ids.length;
+}
+
+/**
+ * Zone d'envoi d'un poste fixe, sous l'une des deux formes admises :
+ * - ancien format (avant les coups attendus) : spot nu `{ depth, side }`,
+ *   converti en `{ zone }` par la relecture (parseFixedPostTarget) ;
+ * - nouveau format : `{ zone, returnShots? }`. Le ticket demande des coups
+ *   connus du référentiel : un id inconnu, ou `returnShots` qui n'est pas un
+ *   tableau, rend la séquence invalide (la relecture tolérante les
+ *   retirerait en silence, transformant le poste en « Au choix »). Les
+ *   doublons restent tolérés : ils sont dédoublonnés à la relecture.
+ */
+function isTargetShape(value: unknown): boolean {
+  if (isSpot(value)) return true;
+  if (!isRecord(value) || !isSpot(value.zone)) return false;
+  if (value.returnShots === undefined) return true;
+  return Array.isArray(value.returnShots) && value.returnShots.every(isKnownShotId);
+}
 
 /**
  * Contrôles stricts sur la forme brute, que la relecture tolérante
- * (parseExerciseSequence) corrigerait en silence : valeur de direction ou de
- * côté inconnue (ignorée), fin ou ordre inconnus (valeur par défaut), volants
- * par passage hors bornes (bornés), coup inconnu.
+ * (parseExerciseSequence) corrigerait en silence : valeur de direction, de
+ * côté ou de zone inconnue (ignorée), fin ou ordre inconnus (valeur par
+ * défaut), volants par passage hors bornes (bornés), coup inconnu ou hérité
+ * du prototype, coup attendu inconnu (retiré), ids en double.
+ *
+ * Les règles de cohérence (enchaînement, alternance des camps, postes,
+ * frappes…) ne sont PAS ici : elles viennent de isExpressDraftValid, pour
+ * rester identiques à la modale.
+ *
+ * Consignes (`cues`) non contrôlées ici, volontairement : un id inconnu
+ * (version plus récente) est ignoré sans invalider la séquence (ticket
+ * Consignes), et une valeur mal formée (pas un tableau) est traitée de même,
+ * la clé étant retirée par parseCues. La ligne « Consignes : … » reste dans
+ * la description, reprise telle quelle.
  */
 function hasStrictRawShape(raw: Record<string, unknown>): boolean {
-  const optionalIn = (value: unknown, allowed: readonly unknown[]) => value === undefined || allowed.includes(value);
-  const strikeOrStepOk = (item: unknown) =>
+  const stepOk = (item: unknown) =>
     isRecord(item) &&
-    typeof item.shot === "string" &&
-    item.shot in SHOTS_BY_ID &&
+    typeof item.id === "string" &&
+    isPlayer(item.player) &&
+    isKnownShotId(item.shot) &&
     optionalIn(item.direction, DIRECTIONS) &&
     optionalIn(item.fromSide, SIDES);
+  const strikeOk = (item: unknown) =>
+    isRecord(item) &&
+    typeof item.id === "string" &&
+    isSpot(item.from) &&
+    isKnownShotId(item.shot) &&
+    optionalIn(item.direction, DIRECTIONS);
+  const postOk = (item: unknown) =>
+    isRecord(item) &&
+    isPlayer(item.player) &&
+    isSpot(item.zone) &&
+    Array.isArray(item.targets) &&
+    item.targets.length > 0 &&
+    item.targets.every(isTargetShape);
+  const sendOk = (item: unknown) => isRecord(item) && isPlayer(item.player) && isSpot(item.target);
 
   if (raw.kind === "sequence") {
-    return ENDINGS.includes(raw.ending as string) && Array.isArray(raw.steps) && raw.steps.every(strikeOrStepOk);
+    return (
+      raw.distribution === "volant_continu" &&
+      ENDINGS.includes(raw.ending as string) &&
+      Array.isArray(raw.steps) &&
+      raw.steps.length > 0 &&
+      raw.steps.every(stepOk) &&
+      hasUniqueIds(raw.steps)
+    );
   }
   if (raw.kind === "poste_fixe" && raw.distribution === "volant_continu") {
-    return ENDINGS.includes(raw.ending as string) && (raw.order === "ordre" || raw.order === "aleatoire");
+    return (
+      ENDINGS.includes(raw.ending as string) &&
+      ORDERS.includes(raw.order as string) &&
+      Array.isArray(raw.fixedPosts) &&
+      raw.fixedPosts.length > 0 &&
+      raw.fixedPosts.every(postOk) &&
+      (raw.order !== "ordre" || (Array.isArray(raw.orderedSends) && raw.orderedSends.every(sendOk)))
+    );
   }
   if (raw.kind === "poste_fixe" && raw.distribution === "multivolant") {
     const shuttles = raw.shuttlesPerRound;
@@ -134,30 +225,46 @@ function hasStrictRawShape(raw: Record<string, unknown>): boolean {
       shuttles >= MIN_SHUTTLES_PER_ROUND &&
       shuttles <= MAX_SHUTTLES_PER_ROUND &&
       // Clé ajoutée le 23/11 : absente = « ordre » (fichiers antérieurs).
-      optionalIn(raw.order, ["ordre", "aleatoire"]) &&
+      optionalIn(raw.order, ORDERS) &&
+      isPlayer(raw.worker) &&
+      // Distributeurs sans doublon : la modale ne peut pas en produire.
+      Array.isArray(raw.feeders) &&
+      raw.feeders.length > 0 &&
+      raw.feeders.every(isPlayer) &&
+      new Set(raw.feeders).size === raw.feeders.length &&
       Array.isArray(raw.strikes) &&
-      raw.strikes.every(strikeOrStepOk)
+      raw.strikes.length > 0 &&
+      raw.strikes.every(strikeOk) &&
+      hasUniqueIds(raw.strikes)
     );
   }
   return false;
 }
 
 /**
- * Donnée de Saisie express d'un fichier reçu, validée strictement avec les
- * mêmes règles que la modale via isExpressDraftValid, qui délègue pour une
- * séquence de coups à validateSequence (src/utils/exerciseSequence.ts, seule
- * source de vérité) : enchaînement des zones, services en coup n°1,
- * `fromSide` obligatoire, alternance des camps, directions cohérentes,
- * joueurs présents pour `playersCount` ; et pour le poste fixe : postes,
- * distributeurs, frappes… Undefined si
- * invalide, ou si `schemaVersion` / `kind` viennent d'une version plus
- * récente de l'app.
+ * Donnée de Saisie express d'un fichier reçu, validée strictement : forme
+ * brute (hasStrictRawShape), relecture commune (parseExerciseSequence, qui
+ * convertit l'ancien format `targets: zone[]`), puis finalizeExpressDraft,
+ * qui applique isExpressDraftValid — mêmes règles que la modale. Pour une
+ * séquence de coups, celle-ci délègue à validateSequence
+ * (src/utils/exerciseSequence.ts, seule source de vérité) : enchaînement des
+ * zones, services en coup n°1, `fromSide` obligatoire, alternance des camps,
+ * directions cohérentes, joueurs présents pour `playersCount`. Pour le poste
+ * fixe : postes, envois, coups attendus (findInvalidReturnShots),
+ * distributeurs, frappes.
+ *
+ * finalizeExpressDraft renvoie aussi la forme canonique, identique à celle
+ * qu'aurait produite la modale : ancien format de zones d'envoi réécrit en
+ * `{ zone }`, « Au choix » normalisé, postes triés, consignes rangées.
+ *
+ * Undefined si invalide, ou si `schemaVersion` / `kind` / `distribution`
+ * viennent d'une version plus récente de l'app.
  */
 export function validateImportedSequence(raw: unknown, playersCount: number): ExerciseSequence | undefined {
   if (!isRecord(raw) || !hasStrictRawShape(raw)) return undefined;
   const sequence = parseExerciseSequence(raw);
   if (!sequence) return undefined;
-  return isExpressDraftValid(sequence, playersCount) ? sequence : undefined;
+  return finalizeExpressDraft(sequence, playersCount) ?? undefined;
 }
 
 /** Exercice trouvé dans le fichier, prêt à être confirmé puis créé. */
@@ -236,7 +343,8 @@ export function parseExerciseFile(parsed: unknown, appId: string): ExerciseFileP
     // Le backup des Réglages porte le même appId mais pas de `type`.
     return { status: "error", error: meta.type === undefined ? "backup_file" : "not_smashlog" };
   }
-  if (typeof meta.formatVersion !== "number" || !Number.isFinite(meta.formatVersion)) {
+  // Version entière à partir de 1 ; absente ou fantaisiste = fichier non reconnu.
+  if (typeof meta.formatVersion !== "number" || !Number.isInteger(meta.formatVersion) || meta.formatVersion < 1) {
     return { status: "error", error: "not_smashlog" };
   }
   if (meta.formatVersion > EXERCISE_FORMAT_VERSION) {
@@ -311,16 +419,41 @@ export function missingCustomLabels(
 }
 
 /**
+ * Orthographe des labels : un label du fichier qui ne diffère d'un label
+ * connu (par défaut ou personnalisé) que par la casse, les accents ou les
+ * espaces prend l'orthographe de l'utilisateur ; sinon les filtres de la
+ * liste ne le retrouveraient pas. Entre exercices d'un même fichier, la
+ * première orthographe rencontrée l'emporte. Doublons retirés.
+ */
+function canonicalLabels(labels: readonly string[], spellings: Map<string, string>): string[] {
+  const result: string[] = [];
+  for (const label of labels) {
+    const key = normalizeSearchText(label);
+    const spelling = spellings.get(key) ?? label;
+    if (!spellings.has(key)) spellings.set(key, spelling);
+    if (!result.includes(spelling)) result.push(spelling);
+  }
+  return result;
+}
+
+/**
  * Exercices à créer : nouvel id et date de création fournis par l'appelant,
- * nom dédoublonné, source « Importé » si vide. La description est reprise
- * telle quelle (pas de nouveau pré-remplissage depuis la séquence).
+ * nom dédoublonné, labels à l'orthographe de l'utilisateur, source
+ * « Importé » si vide. La description est reprise telle quelle (pas de
+ * nouveau pré-remplissage depuis la séquence).
  */
 export function prepareImportedExercises(
   candidates: readonly ImportCandidate[],
   existingNames: readonly string[],
+  knownLabels: readonly string[],
   makeIdentity: () => { id: string; createdAt: string },
 ): Exercise[] {
   const taken = [...existingNames];
+  const spellings = new Map<string, string>();
+  knownLabels.forEach((label) => {
+    const key = normalizeSearchText(label);
+    if (!spellings.has(key)) spellings.set(key, label);
+  });
   return candidates.map(({ exercise }) => {
     const name = resolveImportedName(exercise.name, taken);
     taken.push(name);
@@ -328,6 +461,7 @@ export function prepareImportedExercises(
       ...makeIdentity(),
       ...exercise,
       name,
+      labels: canonicalLabels(exercise.labels, spellings),
       source: exercise.source?.trim() ? exercise.source : IMPORTED_SOURCE,
     };
   });

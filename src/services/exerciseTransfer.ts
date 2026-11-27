@@ -103,6 +103,7 @@ export async function importExercisesAsync(candidates: readonly ImportCandidate[
   const exercises = prepareImportedExercises(
     candidates,
     existing.map((e) => e.name),
+    [...DEFAULT_LABELS, ...customLabels],
     () => ({ id: createId(), createdAt }),
   );
 
