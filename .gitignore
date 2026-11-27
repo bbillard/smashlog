@@ -42,3 +42,5 @@ yarn-error.log*
 
 # Dossiers de nettoyage temporaires
 _to_delete/
+# Build des tests unitaires (scripts/run-tests.sh)
+.test-build/

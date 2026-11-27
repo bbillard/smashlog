@@ -49,7 +49,7 @@ export interface NotificationSettings {
   fixedMinute: number;
   nextSessionReminderEnabled: boolean;
   nextSessionAt: string | null;
-  nextSessionFamily: "badminton" | "renforcement" | "cardio" | null;
+  nextSessionFamily: "badminton" | "renforcement" | "cardio" | "autre" | null;
   nextSessionLeadMinutes: number;
   /** Notification « Comment s'est passée ta séance ? » 2 h après chaque créneau du planning. */
   postSessionReminderEnabled: boolean;
