@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,12 +11,16 @@ import {
   View,
 } from "react-native";
 
+import { ExerciseImportModal } from "@/src/components/exercise/ExerciseImportModal";
 import { Screen } from "@/src/components/Screen";
+import { Toast } from "@/src/components/Toast";
 import { DEFAULT_LABELS } from "@/src/data/exerciseData";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
+import { importExercisesAsync, pickExerciseFileAsync } from "@/src/services/exerciseTransfer";
 import { getExercises } from "@/src/services/storage";
 import { fonts } from "@/src/theme/typography";
 import { Exercise } from "@/src/types/index";
+import { ImportCandidate, exerciseFileErrorMessage } from "@/src/utils/exerciseTransfer";
 
 const ORIENTATION_OPTIONS = [
   { label: "Tous", value: "all" },
@@ -113,6 +118,11 @@ export default function ExercisesScreen() {
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
   const [selectedOrientations, setSelectedOrientations] = useState<OrientationFilter[]>([]);
   const [selectedPlayersCounts, setSelectedPlayersCounts] = useState<PlayersCountFilter[]>([]);
+  const [importCandidates, setImportCandidates] = useState<ImportCandidate[] | null>(null);
+  const [importSkippedCount, setImportSkippedCount] = useState(0);
+  const [isPicking, setIsPicking] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const loadExercises = useCallback(async () => {
     setIsLoading(true);
@@ -155,6 +165,57 @@ export default function ExercisesScreen() {
     });
   }, [exercises, search, selectedLabels, selectedOrientations, selectedPlayersCounts]);
 
+  /**
+   * Import d'exercices (ticket v1.4.1 « Import/export d'exercices ») :
+   * sélection du fichier, validation, puis écran de confirmation.
+   */
+  async function handlePickImportFile() {
+    if (isPicking) return;
+    setIsPicking(true);
+    try {
+      const picked = await pickExerciseFileAsync();
+      if (picked.status === "canceled") return;
+      if (picked.status === "invalid_json") {
+        const { title, body } = exerciseFileErrorMessage("not_smashlog");
+        Alert.alert(title, body);
+        return;
+      }
+      if (picked.result.status === "error") {
+        const { title, body } = exerciseFileErrorMessage(picked.result.error);
+        Alert.alert(title, body);
+        return;
+      }
+      setImportSkippedCount(picked.result.skippedCount);
+      setImportCandidates(picked.result.candidates);
+    } catch {
+      Alert.alert("Erreur", "Impossible de lire ce fichier.");
+    } finally {
+      setIsPicking(false);
+    }
+  }
+
+  async function handleConfirmImport() {
+    if (!importCandidates || isImporting) return;
+    setIsImporting(true);
+    try {
+      const imported = await importExercisesAsync(importCandidates);
+      setImportCandidates(null);
+      // Retour à la liste : réinitialise les filtres pour que les exercices
+      // importés, placés en tête, soient visibles.
+      setSearch("");
+      setSelectedLabels([]);
+      setSelectedOrientations([]);
+      setSelectedPlayersCounts([]);
+      await loadExercises();
+      const n = imported.length;
+      setToastMessage(`${n} exercice${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}`);
+    } catch {
+      Alert.alert("Erreur", "Impossible d'importer les exercices.");
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
   function toggleLabel(label: string) {
     setSelectedLabels((prev) =>
       prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label],
@@ -194,6 +255,17 @@ export default function ExercisesScreen() {
       {/* ─── Header ─── */}
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
         <Text style={[styles.title, { color: theme.text }]}>Mes exercices</Text>
+        <Pressable
+          onPress={handlePickImportFile}
+          disabled={isPicking}
+          accessibilityRole="button"
+          accessibilityLabel="Importer des exercices"
+          style={[styles.importBtn, { borderColor: theme.border, opacity: isPicking ? 0.6 : 1 }]}
+          hitSlop={8}
+        >
+          <Ionicons name="download-outline" size={15} color={theme.text} />
+          <Text style={[styles.importBtnText, { color: theme.text }]}>Importer</Text>
+        </Pressable>
         <Pressable
           onPress={() => router.push("/exercise/new")}
           style={[styles.addBtn, { backgroundColor: theme.primary }]}
@@ -381,6 +453,15 @@ export default function ExercisesScreen() {
           </>
         ) : null}
       </ScrollView>
+
+      <ExerciseImportModal
+        candidates={importCandidates}
+        skippedCount={importSkippedCount}
+        isImporting={isImporting}
+        onConfirm={handleConfirmImport}
+        onClose={() => setImportCandidates(null)}
+      />
+      <Toast message={toastMessage} onHide={() => setToastMessage(null)} />
     </Screen>
   );
 }
@@ -400,6 +481,19 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontFamily: fonts.displayExtraBold,
     letterSpacing: -0.4,
+  },
+  importBtn: {
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  importBtnText: {
+    fontSize: 12,
+    fontFamily: fonts.bodySemiBold,
   },
   addBtn: {
     width: 34,

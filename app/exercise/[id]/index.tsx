@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Alert,
   Image,
@@ -14,13 +14,16 @@ import {
 } from "react-native";
 
 import { CourtDiagramCard } from "@/src/components/exercise/CourtDiagramCard";
+import { ExerciseShareSheet } from "@/src/components/exercise/ExerciseShareSheet";
 import { FixedPostDetails } from "@/src/components/exercise/FixedPostDetails";
+import { SchemaPngExporter, SchemaPngExporterHandle } from "@/src/components/exercise/SchemaPngExporter";
 import { SequenceTimeline } from "@/src/components/exercise/SequenceTimeline";
 import { LoadingView } from "@/src/components/LoadingView";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { Screen } from "@/src/components/Screen";
 import { SectionCard } from "@/src/components/SectionCard";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
+import { shareExerciseFileAsync } from "@/src/services/exerciseTransfer";
 import { deleteExercise, getExerciseById } from "@/src/services/storage";
 import { fonts } from "@/src/theme/typography";
 import { Exercise } from "@/src/types/index";
@@ -45,6 +48,13 @@ function playersLabel(count: number) {
   if (count === 2) return "👥 Duo";
   return `👥 ${count} joueurs`;
 }
+
+/**
+ * Délai entre la fermeture de la feuille « Partager » et l'ouverture de la
+ * feuille de partage native : iOS refuse de présenter un partage pendant
+ * l'animation de fermeture d'une Modal.
+ */
+const SHARE_SHEET_DISMISS_DELAY_MS = 350;
 
 function Field({ label, value }: { label: string; value: string }) {
   const { theme } = useAppTheme();
@@ -117,6 +127,8 @@ export default function ExerciseDetailScreen() {
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
+  const [shareSheetVisible, setShareSheetVisible] = useState(false);
+  const schemaExporterRef = useRef<SchemaPngExporterHandle | null>(null);
   const backLabel = from === "session" ? "Séance" : "Mes exercices";
 
   useFocusEffect(
@@ -152,6 +164,29 @@ export default function ExerciseDetailScreen() {
         },
       ],
     );
+  }
+
+  function afterShareSheetClosed(action: () => void) {
+    setShareSheetVisible(false);
+    setTimeout(action, SHARE_SHEET_DISMISS_DELAY_MS);
+  }
+
+  function handleShareFile() {
+    afterShareSheetClosed(async () => {
+      if (!exercise) return;
+      const result = await shareExerciseFileAsync(exercise);
+      if (result.status === "unavailable") {
+        Alert.alert("Partage indisponible", "Le partage de fichiers n'est pas disponible sur cet appareil.");
+      } else if (result.status === "error") {
+        Alert.alert("Erreur", "Impossible d'exporter l'exercice.");
+      }
+    });
+  }
+
+  function handleShareSchema() {
+    afterShareSheetClosed(() => {
+      void schemaExporterRef.current?.exportPng();
+    });
   }
 
   async function confirmDelete() {
@@ -226,6 +261,18 @@ export default function ExerciseDetailScreen() {
               <Text style={[styles.headerBackText, { color: theme.secondaryText }]}>
                 {backLabel}
               </Text>
+            </Pressable>
+          ),
+          headerRight: () => (
+            <Pressable
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              onPress={() => setShareSheetVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Partager l'exercice"
+              style={styles.headerShare}
+            >
+              <Ionicons color={theme.primary} name="share-outline" size={18} />
+              <Text style={[styles.headerShareText, { color: theme.primary }]}>Partager</Text>
             </Pressable>
           ),
         }}
@@ -361,6 +408,23 @@ export default function ExerciseDetailScreen() {
         ) : null}
       </Screen>
 
+      <ExerciseShareSheet
+        visible={shareSheetVisible}
+        canShareSchema={!!sequence}
+        onShareFile={handleShareFile}
+        onShareSchema={handleShareSchema}
+        onClose={() => setShareSheetVisible(false)}
+      />
+
+      {sequence ? (
+        <SchemaPngExporter
+          ref={schemaExporterRef}
+          sequence={sequence}
+          playersCount={exercise.playersCount}
+          exerciseName={exercise.name}
+        />
+      ) : null}
+
       {/* ── Lightbox ── */}
       <Modal
         visible={lightboxUri !== null}
@@ -404,6 +468,17 @@ const styles = StyleSheet.create({
   headerBackText: {
     fontSize: 13,
     fontFamily: fonts.bodyRegular,
+  },
+  headerShare: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingLeft: 8,
+  },
+  headerShareText: {
+    fontSize: 13,
+    fontFamily: fonts.bodySemiBold,
   },
   summaryHeader: {
     flexDirection: "row",
