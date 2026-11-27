@@ -475,6 +475,11 @@ export interface SceneArrow {
   approximate: boolean;
   /** Une pastille est posée au point d'arrivée : la pointe s'arrête avant. */
   endsAtBadge: boolean;
+  /**
+   * La flèche part d'une petite pastille (retour du joueur qui travaille en
+   * poste fixe) : le retrait au départ suit le rayon réduit.
+   */
+  startsAtSmallBadge?: boolean;
   /** Numéro affiché sur la flèche (envois « Dans l'ordre »). */
   number?: number;
 }
@@ -483,8 +488,13 @@ export interface SceneBadge {
   key: string;
   player: SequencePlayer;
   at: DiagramPoint;
-  /** Numéro du coup ou lettre du joueur. */
+  /** Numéro du coup ou lettre du joueur (vide : pastille sans libellé). */
   label: string;
+  /**
+   * « small » : petite pastille du joueur qui travaille dans une zone d'envoi
+   * du poste fixe, pour ne pas la confondre avec le relanceur.
+   */
+  size?: "small";
 }
 
 /** Mention posée sous un point (« distribue »), à une pastille de distance. */

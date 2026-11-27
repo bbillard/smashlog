@@ -19,6 +19,7 @@ import {
   SceneZone,
   ZONE_DEPTH,
   diagramLegend,
+  distance,
   pathCurvatures,
   pointAt,
   shotArrivalDepth,
@@ -61,15 +62,16 @@ const LANE_BOUNDS: Record<Lane, [number, number]> = {
 };
 /** Retrait de chaque zone surlignée, pour que deux zones voisines restent distinctes. */
 const ZONE_INSET = 0.07;
-/** Profondeur des pastilles « au centre du demi-terrain » (travaille / distribue). */
-const WORKER_DEPTH = 4.2;
+/** Profondeur des pastilles des distributeurs « au centre du demi-terrain ». */
 const FEEDER_DEPTH = 2.9;
 /** Écart horizontal entre plusieurs pastilles posées côte à côte. */
 const SIDE_BY_SIDE_GAP = 0.95;
-/** En deçà de cet écart d'angle (rad), deux flèches d'un même relanceur sont jugées superposées. */
+/** En deçà de cet écart d'angle (rad), deux flèches vers un même relanceur sont jugées superposées. */
 const SIMILAR_ANGLE = 0.2;
-/** Courbure donnée à deux flèches qui partaient droites dans le même axe (une de chaque côté). */
+/** Écart de courbure entre deux flèches presque alignées (une de chaque côté). */
 const STRAIGHT_SPLIT = 1;
+/** Rayon des petites pastilles du joueur qui travaille, relatif aux pastilles normales. */
+export const SMALL_BADGE_RATIO = 0.8;
 const DEFAULT_MIN_DISTANCE = 0.6;
 
 export function spotLane(spot: CourtSpot, half: 0 | 1): Lane {
@@ -106,66 +108,68 @@ function sideBySide(count: number, half: 0 | 1, depth: number): DiagramPoint[] {
 }
 
 /**
- * Courbure d'une flèche d'éventail : bombée vers l'extérieur (du côté où
- * elle part), droite si la cible est dans l'axe du relanceur.
+ * Courbures des flèches de retour qui convergent toutes vers le même point
+ * `to` (pastille d'un relanceur). Chaque flèche est bombée vers l'extérieur
+ * (du côté d'où elle arrive), droite si elle arrive dans l'axe du relanceur.
+ * Des départs presque alignés vus du relanceur (ex. milieu droit et fond
+ * droit juste en face) donneraient des flèches superposées : dans un tel
+ * groupe, la plus proche garde la courbure de base, les suivantes sont
+ * courbées alternativement d'un côté puis de l'autre, de plus en plus
+ * marqué. Résultat déterministe (même entrée → même rendu).
  */
-function fanCurvature(from: DiagramPoint, to: DiagramPoint): number {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  if (Math.abs(dx) < 0.3) return 0;
-  // Normale à gauche (cf. arrowGeometry) : décalage en x = −uy × courbure.
-  return -Math.sign(dx) * Math.sign(dy || 1) * 0.7;
-}
-
-/**
- * Deux envois d'un même relanceur dans son axe (ex. milieu droit et fond
- * droit, juste en face) seraient deux flèches droites superposées : elles
- * sont courbées de part et d'autre, dans l'ordre des envois (rendu stable).
- * Les envois en diagonale, déjà bombés vers l'extérieur et de longueurs
- * différentes, restent distincts tels quels.
- */
-function separateSimilarArrows(arrows: SceneArrow[]): SceneArrow[] {
-  const angle = (a: SceneArrow) => Math.atan2(a.to.y - a.from.y, a.to.x - a.from.x);
-  const result: SceneArrow[] = [];
-  arrows.forEach((arrow) => {
-    if (arrow.curvature !== 0) {
-      result.push(arrow);
-      return;
-    }
-    const straightTwins = result.filter(
-      (other) => other.player === arrow.player && Math.abs(angle(other) - angle(arrow)) < SIMILAR_ANGLE && Math.abs(other.curvature) === STRAIGHT_SPLIT,
-    ).length;
-    const firstStraight = result.findIndex(
-      (other) => other.player === arrow.player && Math.abs(angle(other) - angle(arrow)) < SIMILAR_ANGLE && other.curvature === 0,
-    );
-    if (firstStraight === -1 && straightTwins === 0) {
-      result.push(arrow);
-      return;
-    }
-    if (firstStraight !== -1) result[firstStraight] = { ...result[firstStraight], curvature: STRAIGHT_SPLIT };
-    const rank = straightTwins + (firstStraight !== -1 ? 1 : 0);
-    // 2e flèche : côté opposé ; suivantes : alternance de plus en plus marquée.
-    const side = rank % 2 === 1 ? -1 : 1;
-    result.push({ ...arrow, curvature: side * STRAIGHT_SPLIT * (1 + Math.floor(rank / 2) * 0.6) });
+export function convergingCurvatures(froms: readonly DiagramPoint[], to: DiagramPoint): number[] {
+  const angle = (p: DiagramPoint) => Math.atan2(p.y - to.y, p.x - to.x);
+  const base = (p: DiagramPoint) => {
+    const dx = to.x - p.x;
+    const dy = to.y - p.y;
+    if (Math.abs(dx) < 0.3) return 0;
+    // Flèche dans le sens retour (zone → relanceur) : même bombé que l'éventail.
+    return Math.sign(dx) * Math.sign(dy || 1) * 0.7;
+  };
+  const order = froms.map((_, i) => i).sort((a, b) => angle(froms[a]) - angle(froms[b]) || a - b);
+  // Groupes de départs consécutifs (par angle) presque alignés.
+  const groups: number[][] = [];
+  order.forEach((i) => {
+    const last = groups[groups.length - 1];
+    if (last && Math.abs(angle(froms[i]) - angle(froms[last[last.length - 1]])) < SIMILAR_ANGLE) last.push(i);
+    else groups.push([i]);
   });
-  return result;
+  const curvatures = froms.map(() => 0);
+  groups.forEach((group) => {
+    const byDistance = [...group].sort((a, b) => distance(froms[a], to) - distance(froms[b], to) || a - b);
+    const groupBase = base(froms[byDistance[0]]);
+    byDistance.forEach((i, rank) => {
+      // rang 0 : base ; 1 : base − 1 ; 2 : base + 1 ; 3 : base − 2…
+      const step = Math.ceil(rank / 2) * STRAIGHT_SPLIT;
+      curvatures[i] = rank === 0 ? groupBase : groupBase + (rank % 2 === 1 ? -step : step);
+    });
+  });
+  return curvatures;
 }
 
 // ─── Volant continu + poste fixe (écran P1) ──────────────────────────────────
 
 /**
- * Zone fixe de chaque relanceur surlignée à sa couleur (contour pointillé)
- * avec sa pastille ; éventail de flèches vers chaque zone d'envoi (zones
- * surlignées plus légèrement) ; numéros sur les flèches en « Dans l'ordre ».
- * Les retours du joueur qui travaille ne sont pas dessinés : sa pastille est
- * au centre de son demi-terrain.
+ * On dessine les coups de celui dont le placement varie : le joueur qui
+ * travaille.
+ * - Zone fixe de chaque relanceur surlignée à sa couleur (contour pointillé)
+ *   avec sa pastille ; zones d'envoi surlignées plus légèrement.
+ * - Dans chaque zone d'envoi, une petite pastille du joueur qui travaille
+ *   (vide en aléatoire, numéro d'envoi en « Dans l'ordre ») et une flèche de
+ *   retour de cette pastille vers le relanceur qui a envoyé dans la zone ; la
+ *   pointe s'arrête avant la pastille du relanceur.
+ * - Pas de flèche pour les envois du relanceur : ils sont implicites (il
+ *   envoie dans chaque zone surlignée).
+ * Plusieurs joueurs qui travaillent : les pastilles prennent la couleur du
+ * premier (ordre A–D) ; la légende du bas les liste tous.
  */
 export function fixedPostContinuousScene(
   sequence: FixedPostContinuous,
   playersCount: number,
+  options: DiagramOptions = {},
 ): DiagramScene {
+  const minDistance = options.minDistance ?? DEFAULT_MIN_DISTANCE;
   const zones: SceneZone[] = [];
-  const arrows: SceneArrow[] = [];
   const badges: SceneBadge[] = [];
 
   sequence.fixedPosts.forEach((post) => {
@@ -178,33 +182,47 @@ export function fixedPostContinuousScene(
   });
 
   const postCenter = new Map(sequence.fixedPosts.map((p) => [p.player, spotCenter(p.zone, 1)]));
-  continuousSends(sequence).forEach((send) => {
-    const from = postCenter.get(send.player);
-    if (!from) return;
-    const to = spotCenter(send.target, 0);
-    const number = sendNumber(sequence, send.player, send.target);
-    arrows.push({
-      key: `s${send.player}-${spotKey(send.target)}`,
-      player: send.player,
-      from,
-      to,
-      curvature: fanCurvature(from, to),
-      approximate: false,
-      endsAtBadge: false,
-      ...(number !== undefined ? { number } : {}),
+  const sends = continuousSends(sequence).filter((s) => postCenter.has(s.player));
+  const worker = continuousWorkers(sequence.fixedPosts, playersCount)[0] ?? "A";
+  // Deux postes qui envoient dans la même zone : pastilles écartées.
+  const from = spreadPoints(
+    sends.map((s) => spotCenter(s.target, 0)),
+    minDistance * SMALL_BADGE_RATIO,
+  );
+
+  const curvatures = sends.map(() => 0);
+  postCenter.forEach((to, player) => {
+    const indexes = sends.map((s, i) => (s.player === player ? i : -1)).filter((i) => i !== -1);
+    convergingCurvatures(indexes.map((i) => from[i]), to).forEach((c, k) => {
+      curvatures[indexes[k]] = c;
     });
   });
 
-  const separated = separateSimilarArrows(arrows);
+  const arrows: SceneArrow[] = sends.map((send, i) => ({
+    key: `r${send.player}-${spotKey(send.target)}`,
+    player: worker,
+    from: from[i],
+    to: postCenter.get(send.player) as DiagramPoint,
+    curvature: curvatures[i],
+    approximate: false,
+    endsAtBadge: true,
+    startsAtSmallBadge: true,
+  }));
 
+  sends.forEach((send, i) => {
+    const number = sendNumber(sequence, send.player, send.target);
+    badges.push({
+      key: `bw${send.player}-${spotKey(send.target)}`,
+      player: worker,
+      at: from[i],
+      label: number !== undefined ? String(number) : "",
+      size: "small",
+    });
+  });
   sequence.fixedPosts.forEach((post) => {
     badges.push({ key: `bp${post.player}`, player: post.player, at: spotCenter(post.zone, 1), label: post.player });
   });
-  const workers = continuousWorkers(sequence.fixedPosts, playersCount);
-  sideBySide(workers.length, 0, WORKER_DEPTH).forEach((at, i) => {
-    badges.push({ key: `bw${workers[i]}`, player: workers[i], at, label: workers[i] });
-  });
-  return { zones, arrows: separated, badges, labels: [] };
+  return { zones, arrows, badges, labels: [] };
 }
 
 // ─── Multivolant (écran M3) ──────────────────────────────────────────────────
@@ -273,7 +291,7 @@ export function computeDiagramScene(
 ): DiagramScene {
   if (sequence.kind === "sequence") return shotSequenceScene(sequence, options);
   if (sequence.distribution === "multivolant") return multishuttleScene(sequence, options);
-  return fixedPostContinuousScene(sequence, playersCount);
+  return fixedPostContinuousScene(sequence, playersCount, options);
 }
 
 export interface SchemaLegend {

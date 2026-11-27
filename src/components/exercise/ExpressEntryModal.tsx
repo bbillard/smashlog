@@ -131,6 +131,7 @@ function ExpressEntryContent({
             disabled={multishuttle}
             label="Séquence de coups"
             hint="Chaque coup, dans l'ordre"
+            note={multishuttle ? "Indisponible en multivolant" : undefined}
             onPress={() => switchTo(draft.distribution, "sequence")}
           />
           <OptionCard
