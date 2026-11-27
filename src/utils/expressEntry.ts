@@ -2,9 +2,11 @@ import {
   ExerciseSequence,
   FixedPostMultishuttle,
   SequenceDistribution,
+  SequencePlayer,
   ShotSequence,
 } from "@/src/types/index";
 import {
+  SEQUENCE_PLAYERS,
   createEmptySequence,
   endingLabel,
   generateSequenceText,
@@ -13,6 +15,7 @@ import {
   normalizeSteps,
   parseShotSequence,
   sequenceSummary,
+  validateSequence,
 } from "@/src/utils/exerciseSequence";
 import {
   FixedPostContinuousDraft,
@@ -128,7 +131,9 @@ export function sequenceConflict(
   playersCount: number,
 ): { title: string; body: string } | null {
   const playersText = `${playersCount} joueur${playersCount > 1 ? "s" : ""}`;
-  const missing = missingPlayers(sequence, playersCount);
+  // Séquence de coups : joueurs absents tirés de la validation unique
+  // (erreurs unknown_player) ; poste fixe : postes, distributeurs, travailleur.
+  const missing = sequence.kind === "sequence" ? unknownPlayers(sequence, playersCount) : missingPlayers(sequence, playersCount);
   if (missing.length > 0) {
     return {
       title: `La séquence utilise le joueur ${missing.join(", ")}`,
@@ -146,6 +151,17 @@ export function sequenceConflict(
     };
   }
   return null;
+}
+
+/** Joueurs des erreurs unknown_player de validateSequence, dans l'ordre A–D. */
+function unknownPlayers(sequence: ShotSequence, playersCount: number): SequencePlayer[] {
+  const unknownIds = new Set(
+    validateSequence(sequence, playersCount)
+      .filter((e) => e.code === "unknown_player")
+      .map((e) => e.stepId),
+  );
+  const used = new Set(sequence.steps.filter((s) => unknownIds.has(s.id)).map((s) => s.player));
+  return SEQUENCE_PLAYERS.filter((p) => used.has(p));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

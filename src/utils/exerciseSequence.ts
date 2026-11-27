@@ -60,12 +60,50 @@ export function stepHalf(index: number): 0 | 1 {
 }
 
 /**
+ * Camp de chaque joueur, fixé par sa première apparition dans la séquence
+ * (le joueur du coup n°1 est dans le camp du haut, celui du coup n°2 dans le
+ * camp du bas, etc.). Un joueur reste dans son camp pour toute la séquence :
+ * une apparition ultérieure dans l'autre camp est une erreur `same_camp`.
+ */
+export function playerCamps(steps: readonly SequenceStep[]): Map<SequencePlayer, 0 | 1> {
+  const camps = new Map<SequencePlayer, 0 | 1>();
+  steps.forEach((step, i) => {
+    if (!camps.has(step.player)) camps.set(step.player, stepHalf(i));
+  });
+  return camps;
+}
+
+/**
+ * Le joueur peut-il jouer le coup n°`index`, vu les coups qui le précèdent ?
+ * Sert au grisage de « Qui joue ? » (même mécanique que le grisage des coups :
+ * seuls les coups précédents comptent, les conflits avec les coups suivants
+ * sont signalés par validateSequence).
+ * - 2 joueurs : A et B sont dans des camps opposés, le même joueur ne peut
+ *   pas jouer deux fois de suite.
+ * - 3 ou 4 joueurs : un joueur déjà vu doit rester dans son camp ; un joueur
+ *   qui n'a pas encore joué peut rejoindre l'un ou l'autre camp.
+ */
+export function isPlayerAllowed(
+  previousSteps: readonly SequenceStep[],
+  index: number,
+  player: SequencePlayer,
+  playersCount: number,
+): boolean {
+  if (!sequencePlayers(playersCount).includes(player)) return false;
+  if (index === 0) return true;
+  const previous = previousSteps.slice(0, index);
+  if (playersCount <= 2) return previous[index - 1]?.player !== player;
+  const camp = playerCamps(previous).get(player);
+  return camp === undefined || camp === stepHalf(index);
+}
+
+/**
  * Joueur pré-sélectionné pour le coup n°`index` (par défaut : en fin de
  * séquence) : joueur suivant, du côté opposé au dernier frappeur.
  * - Coup n°1 : A.
- * - Ensuite : parmi les joueurs déjà vus dans le camp de ce coup (camp de
- *   leur dernière frappe) et ceux qui n'ont pas encore joué, celui qui n'a pas
- *   frappé depuis le plus longtemps (les nouveaux d'abord, dans l'ordre A–D).
+ * - Ensuite : parmi les joueurs autorisés pour ce coup (isPlayerAllowed, pour
+ *   ne jamais proposer un joueur grisé), celui qui n'a pas frappé depuis le
+ *   plus longtemps (les nouveaux d'abord, dans l'ordre A–D).
  *   À 2 joueurs : A, B, A, B… ; à 4 : A, B, C, D, A, B…
  */
 export function nextPlayer(
@@ -82,11 +120,7 @@ export function nextPlayer(
     for (let i = previous.length - 1; i >= 0; i -= 1) if (previous[i].player === p) return i;
     return -1;
   };
-  const half = stepHalf(index);
-  const candidates = players.filter((p) => {
-    const last = lastIndex(p);
-    return last === -1 || stepHalf(last) === half;
-  });
+  const candidates = players.filter((p) => isPlayerAllowed(previous, index, p, playersCount));
   if (candidates.length === 0) {
     const lastPlayer = previous[previous.length - 1].player;
     return players[(players.indexOf(lastPlayer) + 1) % players.length] ?? players[0];
@@ -126,25 +160,47 @@ export function missingPlayers(sequence: ExerciseSequence, playersCount: number)
 
 // ─── Grisage des coups ───────────────────────────────────────────────────────
 
+const ZONE_PHRASES: Record<CourtZone, string> = {
+  avant: "l'avant",
+  milieu: "le milieu",
+  fond: "le fond",
+};
+
+/** « l'avant », « l'avant ou le milieu » (contexte du panneau, messages d'erreur). */
+export function zonesPhrase(zones: readonly CourtZone[]): string {
+  return zones.map((z) => ZONE_PHRASES[z]).join(" ou ");
+}
+
 /**
- * Un coup est-il jouable à la position `index`, après `previousShot` ?
+ * Raison pour laquelle un coup n'est pas jouable à la position `index`, après
+ * `previousShot` (null s'il l'est). Règle unique partagée par le grisage du
+ * panneau (isShotAvailable) et la validation (validateSequence) :
  * - Coup n°1 : tous les coups.
  * - Services : uniquement en coup n°1.
  * - « Au choix » : jamais grisé ; après un « Au choix », tout sauf les services.
  * - Sinon : la zone de départ doit contenir au moins une des zones d'arrivée
  *   du coup précédent.
  */
+function shotIssue(
+  shot: ShotId,
+  previousShot: ShotId | undefined,
+  index: number,
+): "service_not_first" | "shot_unreachable" | null {
+  const def = SHOTS_BY_ID[shot];
+  if (index === 0 || previousShot === undefined) return null;
+  if (def.isService) return "service_not_first";
+  if (shot === "au_choix" || previousShot === "au_choix") return null;
+  const arrival = SHOTS_BY_ID[previousShot].arrivalZones;
+  return def.startZones.some((zone) => arrival.includes(zone)) ? null : "shot_unreachable";
+}
+
+/** Un coup est-il jouable à la position `index`, après `previousShot` ? (cf. shotIssue) */
 export function isShotAvailable(
   shot: ShotId,
   previousShot: ShotId | undefined,
   index: number,
 ): boolean {
-  const def = SHOTS_BY_ID[shot];
-  if (index === 0 || previousShot === undefined) return true;
-  if (def.isService) return false;
-  if (shot === "au_choix" || previousShot === "au_choix") return true;
-  const arrival = SHOTS_BY_ID[previousShot].arrivalZones;
-  return def.startZones.some((zone) => arrival.includes(zone));
+  return shotIssue(shot, previousShot, index) === null;
 }
 
 /** Zones d'où le coup suivant `previousShot` doit partir (contexte du panneau). */
@@ -270,27 +326,101 @@ export function normalizeSteps(steps: readonly SequenceStep[]): SequenceStep[] {
 
 // ─── Validation ──────────────────────────────────────────────────────────────
 
+export type SequenceErrorCode =
+  | "unknown_player"
+  | "missing_from_side"
+  | "service_not_first"
+  | "shot_unreachable"
+  | "same_camp"
+  | "direction_context";
+
+export interface SequenceError {
+  stepId: string;
+  code: SequenceErrorCode;
+  message: string;
+}
+
 /**
- * Ids des coups à corriger : coup devenu impossible après le précédent,
- * direction qui a changé de contexte (côté ↔ centre), côté « Depuis »
- * manquant (coup devenu n°1 ou suivant un « Au choix »), ou joueur absent.
+ * Validation unique d'une séquence de coups (ticket « Saisie express —
+ * cohérence de la séquence ») : seule source de vérité pour la modale (liste,
+ * bandeau, bouton « Valider »), le formulaire à l'enregistrement
+ * (sequenceConflict) et l'import d'exercices (validateImportedSequence).
+ *
+ * Renvoie toutes les erreurs, coup par coup, dans l'ordre des coups puis par
+ * priorité d'affichage (joueur absent, côté de départ, service, enchaînement,
+ * camp, direction) : errorsByStep garde la première de chaque coup. Aucune
+ * correction automatique : on signale, l'utilisateur corrige.
+ *
+ * Le passage de la fin au début d'une séquence « En boucle » n'est pas
+ * validé (ni camp, ni enchaînement des zones) : la boucle est une reprise de
+ * l'exercice au coup n°1, pas un coup de plus. Une boucle d'un nombre impair
+ * de coups (ex. B, A, B ↻) reste donc valide.
+ *
+ * Les séquences déjà enregistrées avant la règle d'alternance (ex. A, A) sont
+ * conservées telles quelles à la relecture (parseShotSequence) : leurs coups
+ * sont signalés à la réouverture de la saisie express.
  */
-export function findInvalidStepIds(steps: readonly SequenceStep[], playersCount: number): string[] {
+export function validateSequence(sequence: ShotSequence, playersCount: number): SequenceError[] {
+  const { steps } = sequence;
   const players = sequencePlayers(playersCount);
   const lanes = hitterLanes(steps);
-  return steps
-    .filter((step, i) => {
-      if (!players.includes(step.player)) return true;
-      if (needsFromSide(steps, i) && !step.fromSide) return true;
-      if (!isShotAvailable(step.shot, steps[i - 1]?.shot, i)) return true;
-      if (step.direction && !isDirectionAllowed(step.direction, directionContext(lanes[i]))) return true;
-      return false;
-    })
-    .map((step) => step.id);
+  const camps = playerCamps(steps);
+  const errors: SequenceError[] = [];
+
+  steps.forEach((step, i) => {
+    const push = (code: SequenceErrorCode, message: string) => errors.push({ stepId: step.id, code, message });
+    const previous = steps[i - 1];
+    const known = players.includes(step.player);
+
+    if (!known) push("unknown_player", `Le joueur ${step.player} n'existe pas dans cet exercice`);
+
+    if (needsFromSide(steps, i) && !step.fromSide) push("missing_from_side", "Indique d'où part ce coup");
+
+    const issue = shotIssue(step.shot, previous?.shot, i);
+    if (issue === "service_not_first") {
+      push("service_not_first", "Le service n'est possible qu'en premier coup");
+    } else if (issue === "shot_unreachable" && previous) {
+      const from = zonesPhrase(SHOTS_BY_ID[previous.shot].arrivalZones);
+      push("shot_unreachable", `Ce coup ne peut pas être joué depuis ${from}`);
+    }
+
+    // Alternance des camps : deux coups consécutifs depuis des camps opposés.
+    if (known && i > 0) {
+      if (playersCount <= 2) {
+        if (previous?.player === step.player) {
+          push("same_camp", `Joueur ${step.player} ne peut pas jouer deux fois de suite`);
+        }
+      } else if (camps.get(step.player) !== stepHalf(i)) {
+        push("same_camp", "Deux coups de suite depuis le même camp");
+      }
+    }
+
+    if (step.direction && !isDirectionAllowed(step.direction, directionContext(lanes[i]))) {
+      push("direction_context", "La direction n'est plus valable depuis cette position");
+    }
+  });
+
+  return errors;
+}
+
+/** Première erreur (la plus prioritaire) de chaque coup, par id de coup. */
+export function errorsByStep(errors: readonly SequenceError[]): Map<string, SequenceError> {
+  const byStep = new Map<string, SequenceError>();
+  errors.forEach((error) => {
+    if (!byStep.has(error.stepId)) byStep.set(error.stepId, error);
+  });
+  return byStep;
+}
+
+/** Bandeau de la liste : « 2 coups à corriger » (vide s'il n'y a rien à corriger). */
+export function errorSummary(errors: readonly SequenceError[]): string {
+  const count = errorsByStep(errors).size;
+  if (count === 0) return "";
+  return `${count} coup${count > 1 ? "s" : ""} à corriger`;
 }
 
 export function isSequenceValid(sequence: ShotSequence, playersCount: number): boolean {
-  return sequence.steps.length > 0 && findInvalidStepIds(sequence.steps, playersCount).length === 0;
+  return sequence.steps.length > 0 && validateSequence(sequence, playersCount).length === 0;
 }
 
 // ─── Libellés et texte généré ────────────────────────────────────────────────
@@ -398,8 +528,9 @@ const SIDE_VALUES: readonly CourtSide[] = ["gauche", "centre", "droite"];
  * - Seul `schemaVersion: 1` est accepté : les formats antérieurs (rôles,
  *   « echange », multivolant en mode séquence, sans côté de départ) sont
  *   ignorés — rien n'avait été mis en production.
- * - Les coups devenus incohérents sont conservés : ils seront signalés dans
- *   la saisie express (findInvalidStepIds).
+ * - Les coups devenus incohérents sont conservés, y compris ceux enregistrés
+ *   avant la règle d'alternance des camps : ils seront signalés à la
+ *   réouverture de la saisie express (validateSequence).
  */
 export function parseShotSequence(value: unknown): ShotSequence | undefined {
   if (!isRecord(value) || value.schemaVersion !== 1) return undefined;

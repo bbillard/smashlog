@@ -144,9 +144,12 @@ function hasStrictRawShape(raw: Record<string, unknown>): boolean {
 
 /**
  * Donnée de Saisie express d'un fichier reçu, validée strictement avec les
- * mêmes règles que la modale (enchaînement des zones, services en coup n°1,
- * `fromSide` obligatoire, directions cohérentes, joueurs présents pour
- * `playersCount`, postes fixes, distributeurs, frappes…). Undefined si
+ * mêmes règles que la modale via isExpressDraftValid, qui délègue pour une
+ * séquence de coups à validateSequence (src/utils/exerciseSequence.ts, seule
+ * source de vérité) : enchaînement des zones, services en coup n°1,
+ * `fromSide` obligatoire, alternance des camps, directions cohérentes,
+ * joueurs présents pour `playersCount` ; et pour le poste fixe : postes,
+ * distributeurs, frappes… Undefined si
  * invalide, ou si `schemaVersion` / `kind` viennent d'une version plus
  * récente de l'app.
  */

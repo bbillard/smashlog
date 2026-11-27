@@ -8,16 +8,19 @@ import { SEQUENCE_PLAYER_COLORS, SEQUENCE_PLAYER_COLORS_BG } from "@/src/constan
 import { DIRECTION_SLOTS, SHOTS } from "@/src/data/shots";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
 import { fonts } from "@/src/theme/typography";
-import { CourtSide, CourtZone, SequencePlayer, SequenceStep, ShotDirection, ShotId } from "@/src/types/index";
+import { CourtSide, SequencePlayer, SequenceStep, ShotDirection, ShotId } from "@/src/types/index";
 import {
   defaultFromSide,
   directionContextAt,
   directionLabel,
   isDirectionAllowed,
+  isPlayerAllowed,
   isShotAvailable,
   needsFromSide,
+  nextPlayer,
   requiredStartZones,
   sequencePlayers,
+  zonesPhrase,
 } from "@/src/utils/exerciseSequence";
 
 export type ShotDraft = Omit<SequenceStep, "id">;
@@ -50,12 +53,6 @@ const FROM_SIDE_OPTIONS: readonly { value: CourtSide; label: string }[] = [
   { value: "centre", label: "Centre" },
   { value: "droite", label: "Droite" },
 ];
-
-const ZONE_PHRASES: Record<CourtZone, string> = {
-  avant: "l'avant",
-  milieu: "le milieu",
-  fond: "le fond",
-};
 
 /**
  * Panneau du bas de saisie d'un coup, affiché par-dessus la modale « Saisie
@@ -91,9 +88,13 @@ export function ShotPicker({
   const players = sequencePlayers(playersCount);
   const previousShot = previousSteps[index - 1]?.shot;
 
-  // Joueur absent (nombre de joueurs réduit après coup) : premier joueur présent.
+  // Joueur absent (nombre de joueurs réduit après coup) ou qui violerait
+  // l'alternance des camps (coup rouvert pour être corrigé) : on présélectionne
+  // le joueur alterné, l'utilisateur valide lui-même la correction.
   const [player, setPlayer] = useState<SequencePlayer>(
-    players.includes(initial.player) ? initial.player : players[0] ?? "A",
+    isPlayerAllowed(previousSteps, index, initial.player, playersCount)
+      ? initial.player
+      : nextPlayer(previousSteps, playersCount, index),
   );
   const [shot, setShot] = useState<ShotId | undefined>(
     initial.shot && isShotAvailable(initial.shot, previousShot, index) ? initial.shot : undefined,
@@ -111,7 +112,7 @@ export function ShotPicker({
     direction && isDirectionAllowed(direction, context) ? direction : undefined;
 
   const zones = requiredStartZones(previousShot);
-  const zonesHint = index > 0 && zones ? `· joué depuis ${zones.map((z) => ZONE_PHRASES[z]).join(" ou ")}` : null;
+  const zonesHint = index > 0 && zones ? `· joué depuis ${zonesPhrase(zones)}` : null;
 
   function draft(): ShotDraft | null {
     if (!shot) return null;
@@ -159,18 +160,23 @@ export function ShotPicker({
               </Text>
             </Text>
             <View style={styles.playersGrid}>
+              {/* Tous les joueurs restent affichés à la même place ; ceux qui
+                  violeraient l'alternance des camps sont grisés (comme les coups). */}
               {players.map((p) => {
                 const selected = p === player;
+                const allowed = isPlayerAllowed(previousSteps, index, p, playersCount);
                 return (
                   <Pressable
                     key={p}
+                    disabled={!allowed}
                     onPress={() => setPlayer(p)}
-                    accessibilityState={{ selected }}
+                    accessibilityState={{ selected, disabled: !allowed }}
                     style={[
                       styles.playerChip,
                       {
                         borderColor: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.border,
                         backgroundColor: selected ? SEQUENCE_PLAYER_COLORS_BG[p] : "transparent",
+                        opacity: allowed ? 1 : 0.3,
                       },
                     ]}
                   >
