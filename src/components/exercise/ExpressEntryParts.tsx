@@ -12,7 +12,8 @@ import { SequencePlayer } from "@/src/types/index";
 /**
  * Briques communes aux éditeurs de la modale « Saisie express » (séquence de
  * coups, poste fixe en volant continu, multivolant) : cadre défilant avec les
- * choix distribution / type en tête, aperçu du texte ajouté à la description,
+ * choix distribution / type en tête, section « Consignes » puis aperçu du
+ * texte ajouté à la description,
  * bouton « Valider » en pied, panneau du bas éventuel par-dessus ; cartes
  * d'option et pastilles de joueurs.
  */
@@ -20,6 +21,11 @@ import { SequencePlayer } from "@/src/types/index";
 export interface ExpressFrame {
   /** Choix distribution puis type, rendus par la modale. */
   choices: ReactNode;
+  /**
+   * Section « Consignes », commune à tous les modes : rendue ici, juste avant
+   * l'aperçu, pour être au même endroit quel que soit l'éditeur.
+   */
+  cues?: ReactNode;
   /** Texte généré à la volée (« Ajouté à la description »). */
   preview: string;
   canValidate: boolean;
@@ -32,7 +38,7 @@ interface ExpressLayoutProps extends ExpressFrame {
   overlay?: ReactNode;
 }
 
-export function ExpressLayout({ choices, preview, canValidate, onValidate, children, overlay }: ExpressLayoutProps) {
+export function ExpressLayout({ choices, cues, preview, canValidate, onValidate, children, overlay }: ExpressLayoutProps) {
   const { theme } = useAppTheme();
   // Marge basse appliquée au pied seulement : les panneaux du bas
   // (ShotPicker, StrikePicker) descendent jusqu'au bord de l'écran et gèrent
@@ -43,6 +49,7 @@ export function ExpressLayout({ choices, preview, canValidate, onValidate, child
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {choices}
         {children}
+        {cues}
         {preview ? (
           <View style={styles.preview}>
             <Text style={[styles.previewLabel, { color: theme.primary }]}>Ajouté à la description</Text>

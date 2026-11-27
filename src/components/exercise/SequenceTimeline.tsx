@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
+import { CueChips } from "@/src/components/exercise/CueChips";
 import { PlayerBadge } from "@/src/components/exercise/PlayerBadge";
 import { SectionCard } from "@/src/components/SectionCard";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
@@ -25,7 +26,8 @@ interface SequenceTimelineProps {
 /**
  * Section « Séquence » de la fiche exercice : frise verticale des coups
  * (pastille joueur, coup, côté de départ s'il est précisé, direction),
- * badges « Volant continu » et de fin (« ↻ En boucle » / « Finir le point »).
+ * badges « Volant continu » et de fin (« ↻ En boucle » / « Finir le point »),
+ * consignes de l'exercice dessous (CueChips).
  * Purement présentationnel.
  */
 export function SequenceTimeline({ sequence }: SequenceTimelineProps) {
@@ -45,6 +47,8 @@ export function SequenceTimeline({ sequence }: SequenceTimelineProps) {
           </View>
         </View>
       </View>
+
+      <CueChips cues={sequence.cues} />
 
       <View>
         {sequence.steps.map((step, index) => (

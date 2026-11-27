@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 
+import { CueChips } from "@/src/components/exercise/CueChips";
 import { PlayerBadge } from "@/src/components/exercise/PlayerBadge";
 import { ShotNumberBadge } from "@/src/components/exercise/ShotNumberBadge";
 import { SectionCard } from "@/src/components/SectionCard";
@@ -37,6 +38,7 @@ interface FixedPostDetailsProps {
  *   qui travaillent ; badges distribution et fin ;
  * - multivolant : « Frappes de A », une ligne par frappe, distributeurs ;
  *   badges distribution et volants par passage.
+ * Dans les deux cas, consignes de l'exercice sous les badges (CueChips).
  * Purement présentationnel.
  */
 export function FixedPostDetails({ sequence, playersCount }: FixedPostDetailsProps) {
@@ -62,6 +64,8 @@ export function FixedPostDetails({ sequence, playersCount }: FixedPostDetailsPro
           </View>
         </View>
       </View>
+
+      <CueChips cues={sequence.cues} />
 
       {multishuttle ? (
         <View style={styles.list}>

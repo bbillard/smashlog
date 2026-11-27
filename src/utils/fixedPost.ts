@@ -14,6 +14,7 @@ import {
   ShotDirection,
   ShotId,
 } from "@/src/types/index";
+import { areCuesValid, parseCues } from "@/src/utils/exerciseCues";
 import {
   SEQUENCE_PLAYERS,
   directionLabel,
@@ -329,6 +330,8 @@ export function isFixedPostContinuousValid(draft: FixedPostContinuousDraft, play
   const players = sequencePlayers(playersCount);
   const posts = draft.fixedPosts;
   if (posts.length === 0 || posts.length > maxFixedPosts(playersCount) || players.length < 2) return false;
+  // Consignes communes à tous les modes (cf. isSequenceValid).
+  if (!areCuesValid(draft.cues)) return false;
   const seenPlayers = new Set<SequencePlayer>();
   const seenZones = new Set<string>();
   for (const post of posts) {
@@ -593,6 +596,8 @@ export function isMultishuttleValid(draft: FixedPostMultishuttle, playersCount: 
   if (draft.feeders.length === 0) return false;
   if (draft.feeders.some((f) => f === draft.worker || !players.includes(f))) return false;
   if (draft.strikes.length === 0) return false;
+  // Consignes communes à tous les modes (cf. isSequenceValid).
+  if (!areCuesValid(draft.cues)) return false;
   if (findInvalidStrikeIds(draft.strikes).length > 0) return false;
   return draft.shuttlesPerRound >= MIN_SHUTTLES_PER_ROUND && draft.shuttlesPerRound <= MAX_SHUTTLES_PER_ROUND;
 }
@@ -771,6 +776,9 @@ export function parseFixedPostTarget(value: unknown): FixedPostTarget | undefine
  */
 export function parseFixedPostSequence(value: Record<string, unknown>): FixedPostContinuous | FixedPostMultishuttle | undefined {
   const generatedText = typeof value.generatedText === "string" ? value.generatedText : "";
+  // Consignes relues de façon tolérante : identifiants inconnus ignorés.
+  const cues = parseCues(value.cues);
+  const withCues = cues ? { cues } : {};
 
   if (value.distribution === "volant_continu") {
     if (!Array.isArray(value.fixedPosts) || value.fixedPosts.length === 0) return undefined;
@@ -805,6 +813,7 @@ export function parseFixedPostSequence(value: Record<string, unknown>): FixedPos
       ...(orderedSends ? { orderedSends } : {}),
       ending: value.ending === "finir_point" ? "finir_point" : "boucle",
       generatedText,
+      ...withCues,
     };
   }
 
@@ -836,6 +845,7 @@ export function parseFixedPostSequence(value: Record<string, unknown>): FixedPos
       shuttlesPerRound: clampShuttles(typeof value.shuttlesPerRound === "number" ? value.shuttlesPerRound : DEFAULT_SHUTTLES_PER_ROUND),
       order: value.order === "aleatoire" ? "aleatoire" : "ordre",
       generatedText,
+      ...withCues,
     };
   }
   return undefined;

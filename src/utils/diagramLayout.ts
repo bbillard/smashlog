@@ -1,4 +1,5 @@
 import { ExerciseSequence, FixedPostContinuous, SequencePlayer, ShotSequence } from "@/src/types/index";
+import { cueLabels } from "@/src/utils/exerciseCues";
 import {
   directionLabel,
   distributionLabel,
@@ -43,6 +44,16 @@ export function diagramContextLine(sequence: ExerciseSequence): string {
     return `${distributionLabel(sequence)} · Poste fixe${order} · ${shuttlesLabel(sequence.shuttlesPerRound)}`;
   }
   return `${distributionLabel(sequence)} · Poste fixe · ${endingLabel(sequence)}`;
+}
+
+/**
+ * Consignes ajoutées à la ligne de contexte de l'en-tête (ex. « Volant
+ * continu · ↻ En boucle · En retard »), dans l'ordre du référentiel. Rendues
+ * à part par SchemaHeader pour passer en bloc sur une seconde ligne quand
+ * elles ne tiennent pas ; vide sans consigne.
+ */
+export function diagramContextCues(sequence: ExerciseSequence): string[] {
+  return cueLabels(sequence.cues);
 }
 
 /**

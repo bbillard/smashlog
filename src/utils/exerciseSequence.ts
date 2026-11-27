@@ -10,6 +10,7 @@ import {
   ShotId,
   ShotSequence,
 } from "@/src/types/index";
+import { areCuesValid, parseCues } from "@/src/utils/exerciseCues";
 
 /**
  * Règles pures de la « Saisie express » (ticket v1.4.1 « Formulaire exercice
@@ -419,8 +420,21 @@ export function errorSummary(errors: readonly SequenceError[]): string {
   return `${count} coup${count > 1 ? "s" : ""} à corriger`;
 }
 
+/**
+ * Séquence complète et cohérente, consignes comprises. La règle des consignes
+ * (areCuesValid : identifiants connus, sans doublon) est appliquée ici et non
+ * dans validateSequence : celle-ci renvoie des erreurs coup par coup (stepId
+ * obligatoire) qui alimentent errorsByStep et le bandeau « N coups à
+ * corriger ». Une consigne invalide n'est rattachée à aucun coup et fausserait
+ * ce décompte ; elle ne peut d'ailleurs venir que d'un brouillon en mémoire,
+ * la relecture (parseCues) ayant déjà écarté les identifiants inconnus.
+ */
 export function isSequenceValid(sequence: ShotSequence, playersCount: number): boolean {
-  return sequence.steps.length > 0 && validateSequence(sequence, playersCount).length === 0;
+  return (
+    sequence.steps.length > 0 &&
+    areCuesValid(sequence.cues) &&
+    validateSequence(sequence, playersCount).length === 0
+  );
 }
 
 // ─── Libellés et texte généré ────────────────────────────────────────────────
@@ -531,6 +545,7 @@ const SIDE_VALUES: readonly CourtSide[] = ["gauche", "centre", "droite"];
  * - Les coups devenus incohérents sont conservés, y compris ceux enregistrés
  *   avant la règle d'alternance des camps : ils seront signalés à la
  *   réouverture de la saisie express (validateSequence).
+ * - Consignes : identifiants inconnus ignorés sans invalider (parseCues).
  */
 export function parseShotSequence(value: unknown): ShotSequence | undefined {
   if (!isRecord(value) || value.schemaVersion !== 1) return undefined;
@@ -555,6 +570,7 @@ export function parseShotSequence(value: unknown): ShotSequence | undefined {
     });
   }
   if (steps.length === 0) return undefined;
+  const cues = parseCues(value.cues);
 
   return {
     schemaVersion: 1,
@@ -563,5 +579,6 @@ export function parseShotSequence(value: unknown): ShotSequence | undefined {
     ending: value.ending === "finir_point" ? "finir_point" : "boucle",
     steps: normalizeSteps(steps),
     generatedText: typeof value.generatedText === "string" ? value.generatedText : "",
+    ...(cues ? { cues } : {}),
   };
 }

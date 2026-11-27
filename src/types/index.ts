@@ -83,6 +83,12 @@ export interface CourtSpot {
 
 export type SequenceDistribution = 'volant_continu' | 'multivolant';
 
+/**
+ * Consigne globale de l'exercice (référentiel src/data/cues.ts), commune à
+ * tous les modes de la Saisie express.
+ */
+export type CueId = 'en_retard' | 'replacement_centre' | 'donner_du_temps' | 'incertitude';
+
 /** Fin de séquence en volant continu. */
 export type SequenceEnding = 'boucle' | 'finir_point';
 
@@ -93,6 +99,12 @@ interface SequenceBase {
    * à la modification de la séquence s'il est resté intact.
    */
   generatedText: string;
+  /**
+   * Consignes cochées (ticket « Saisie express — consignes de l'exercice »).
+   * Absent ou vide = aucune consigne. Simple clé du jsonb `sequence`, sans
+   * migration : la relecture (parseCues) ignore les identifiants inconnus.
+   */
+  cues?: CueId[];
 }
 
 // Cas 1 — « Séquence de coups » (implémenté).

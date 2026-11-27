@@ -7,7 +7,7 @@ import { SchemaLogo, schemaLogoWidth } from "@/src/components/exercise/SchemaLog
 import { SCHEMA_SCREEN_COLORS } from "@/src/constants/sequenceColors";
 import { fonts } from "@/src/theme/typography";
 import { ExerciseSequence } from "@/src/types/index";
-import { diagramContextLine } from "@/src/utils/diagramLayout";
+import { diagramContextCues, diagramContextLine } from "@/src/utils/diagramLayout";
 import { schemaLegend } from "@/src/utils/diagramScene";
 
 /**
@@ -33,14 +33,28 @@ interface SchemaHeaderTextProps {
   actions?: ReactNode;
 }
 
-/** En-tête : ligne de contexte lime en petites capitales, nom de l'exercice (2 lignes au plus). */
+/**
+ * En-tête : ligne de contexte lime en petites capitales, nom de l'exercice
+ * (2 lignes au plus). Les consignes complètent la ligne de contexte
+ * (« VOLANT CONTINU · ↻ EN BOUCLE · EN RETARD ») : segment à part dans une
+ * rangée qui passe à la ligne, pour qu'elles descendent en bloc sur une
+ * seconde ligne plutôt que d'être coupées au milieu d'un libellé.
+ */
 export function SchemaHeader({ sequence, exerciseName, actions }: SchemaHeaderTextProps) {
+  const cues = diagramContextCues(sequence);
   return (
     <View style={styles.header}>
       <View style={styles.headerText}>
-        <Text style={styles.kicker} numberOfLines={1}>
-          {diagramContextLine(sequence)}
-        </Text>
+        <View style={styles.kickerRow}>
+          <Text style={styles.kicker} numberOfLines={1}>
+            {diagramContextLine(sequence)}
+          </Text>
+          {cues.length > 0 ? (
+            <Text style={styles.kicker} numberOfLines={1}>
+              {` · ${cues.join(" · ")}`}
+            </Text>
+          ) : null}
+        </View>
         <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
           {exerciseName}
         </Text>
@@ -108,6 +122,10 @@ const styles = StyleSheet.create({
   headerText: {
     flex: 1,
     gap: 2,
+  },
+  kickerRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
   },
   kicker: {
     fontSize: 11,
