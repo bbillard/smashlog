@@ -86,6 +86,8 @@ export function ShotPicker({
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const players = sequencePlayers(playersCount);
+  // 3-4 joueurs : une seule ligne de pastilles, pour que le panneau tienne à l'écran.
+  const compactPlayers = players.length > 2;
   const previousShot = previousSteps[index - 1]?.shot;
 
   // Joueur absent (nombre de joueurs réduit après coup) ou qui violerait
@@ -161,7 +163,10 @@ export function ShotPicker({
             </Text>
             <View style={styles.playersGrid}>
               {/* Tous les joueurs restent affichés à la même place ; ceux qui
-                  violeraient l'alternance des camps sont grisés (comme les coups). */}
+                  violeraient l'alternance des camps sont grisés (comme les coups).
+                  À 3-4 joueurs, une seule ligne de pastilles compactes (sans
+                  « Joueur X ») : sur deux lignes, la direction sortait de l'écran
+                  au coup n°1 (retour de test du 28/11). */}
               {players.map((p) => {
                 const selected = p === player;
                 const allowed = isPlayerAllowed(previousSteps, index, p, playersCount);
@@ -170,9 +175,12 @@ export function ShotPicker({
                     key={p}
                     disabled={!allowed}
                     onPress={() => setPlayer(p)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Joueur ${p}`}
                     accessibilityState={{ selected, disabled: !allowed }}
                     style={[
                       styles.playerChip,
+                      compactPlayers && styles.playerChipCompact,
                       {
                         borderColor: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.border,
                         backgroundColor: selected ? SEQUENCE_PLAYER_COLORS_BG[p] : "transparent",
@@ -180,12 +188,14 @@ export function ShotPicker({
                       },
                     ]}
                   >
-                    <PlayerBadge player={p} size={22} />
-                    <Text
-                      style={[styles.chipText, { color: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.text }]}
-                    >
-                      Joueur {p}
-                    </Text>
+                    <PlayerBadge player={p} size={compactPlayers ? 26 : 22} />
+                    {compactPlayers ? null : (
+                      <Text
+                        style={[styles.chipText, { color: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.text }]}
+                      >
+                        Joueur {p}
+                      </Text>
+                    )}
                   </Pressable>
                 );
               })}
@@ -445,6 +455,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
+  },
+  playerChipCompact: {
+    flexBasis: 0,
   },
   chipText: {
     fontSize: 14,
