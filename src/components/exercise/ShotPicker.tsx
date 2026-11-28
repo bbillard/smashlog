@@ -18,6 +18,7 @@ import {
   isShotAvailable,
   needsFromSide,
   nextPlayer,
+  playerSides,
   requiredStartZones,
   sequencePlayers,
   zonesPhrase,
@@ -88,6 +89,8 @@ export function ShotPicker({
   const players = sequencePlayers(playersCount);
   // 3-4 joueurs : une seule ligne de pastilles, pour que le panneau tienne à l'écran.
   const compactPlayers = players.length > 2;
+  // Trait de séparation des camps (null au coup n°1 : aucun camp fixé).
+  const sides = playerSides(previousSteps, index, playersCount);
   const previousShot = previousSteps[index - 1]?.shot;
 
   // Joueur absent (nombre de joueurs réduit après coup) ou qui violerait
@@ -115,6 +118,38 @@ export function ShotPicker({
 
   const zones = requiredStartZones(previousShot);
   const zonesHint = index > 0 && zones ? `· joué depuis ${zonesPhrase(zones)}` : null;
+
+  /** Bouton d'un joueur dans « Qui joue ? » (grisé s'il violerait l'alternance). */
+  function renderPlayer(p: SequencePlayer) {
+    const selected = p === player;
+    const allowed = isPlayerAllowed(previousSteps, index, p, playersCount);
+    return (
+      <Pressable
+        key={p}
+        disabled={!allowed}
+        onPress={() => setPlayer(p)}
+        accessibilityRole="button"
+        accessibilityLabel={`Joueur ${p}`}
+        accessibilityState={{ selected, disabled: !allowed }}
+        style={[
+          styles.playerChip,
+          compactPlayers && styles.playerChipCompact,
+          {
+            borderColor: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.border,
+            backgroundColor: selected ? SEQUENCE_PLAYER_COLORS_BG[p] : "transparent",
+            opacity: allowed ? 1 : 0.3,
+          },
+        ]}
+      >
+        <PlayerBadge player={p} size={compactPlayers ? 26 : 22} />
+        {compactPlayers ? null : (
+          <Text style={[styles.chipText, { color: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.text }]}>
+            Joueur {p}
+          </Text>
+        )}
+      </Pressable>
+    );
+  }
 
   function draft(): ShotDraft | null {
     if (!shot) return null;
@@ -161,45 +196,29 @@ export function ShotPicker({
                 · alterné automatiquement
               </Text>
             </Text>
-            <View style={styles.playersGrid}>
-              {/* Tous les joueurs restent affichés à la même place ; ceux qui
-                  violeraient l'alternance des camps sont grisés (comme les coups).
-                  À 3-4 joueurs, une seule ligne de pastilles compactes (sans
-                  « Joueur X ») : sur deux lignes, la direction sortait de l'écran
-                  au coup n°1 (retour de test du 28/11). */}
-              {players.map((p) => {
-                const selected = p === player;
-                const allowed = isPlayerAllowed(previousSteps, index, p, playersCount);
-                return (
-                  <Pressable
-                    key={p}
-                    disabled={!allowed}
-                    onPress={() => setPlayer(p)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Joueur ${p}`}
-                    accessibilityState={{ selected, disabled: !allowed }}
-                    style={[
-                      styles.playerChip,
-                      compactPlayers && styles.playerChipCompact,
-                      {
-                        borderColor: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.border,
-                        backgroundColor: selected ? SEQUENCE_PLAYER_COLORS_BG[p] : "transparent",
-                        opacity: allowed ? 1 : 0.3,
-                      },
-                    ]}
-                  >
-                    <PlayerBadge player={p} size={compactPlayers ? 26 : 22} />
-                    {compactPlayers ? null : (
-                      <Text
-                        style={[styles.chipText, { color: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.text }]}
-                      >
-                        Joueur {p}
-                      </Text>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
+            {/* Tous les joueurs restent affichés ; ceux qui violeraient
+                l'alternance des camps sont grisés (comme les coups).
+                À 3-4 joueurs, une seule ligne de pastilles compactes (sans
+                « Joueur X ») : sur deux lignes, la direction sortait de l'écran
+                au coup n°1. À partir du coup 2, un trait vertical sépare les
+                deux camps (playerSides) : camp du coup n°1 à gauche. */}
+            {sides ? (
+              <View style={styles.campsRow}>
+                <View style={[styles.campSide, { flex: Math.max(sides.left.length, 1) }]}>
+                  {sides.left.map(renderPlayer)}
+                </View>
+                <View
+                  style={[styles.campDivider, { backgroundColor: theme.border }]}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                />
+                <View style={[styles.campSide, { flex: Math.max(sides.right.length, 1) }]}>
+                  {sides.right.map(renderPlayer)}
+                </View>
+              </View>
+            ) : (
+              <View style={styles.playersGrid}>{players.map(renderPlayer)}</View>
+            )}
           </View>
 
           {/* Depuis — coup n°1 et coup qui suit un « Au choix » */}
@@ -455,6 +474,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
+  },
+  campsRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 10,
+  },
+  campSide: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  campDivider: {
+    width: 1,
+    borderRadius: 1,
   },
   playerChipCompact: {
     flexBasis: 0,

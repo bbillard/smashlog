@@ -75,6 +75,44 @@ export function playerCamps(steps: readonly SequenceStep[]): Map<SequencePlayer,
 }
 
 /**
+ * Répartition des joueurs de part et d'autre du trait de séparation des camps
+ * dans « Qui joue ? » (retour de test du 28/11 : à 4 joueurs, on ne voyait pas
+ * qui est avec qui). Les camps restent déduits de la séquence (choix produit) :
+ * - coup n°1 : aucun camp n'est encore fixé → null (pas de trait) ;
+ * - à gauche le camp du coup n°1 (haut du schéma), à droite l'autre camp ;
+ * - un joueur déjà vu dans les coups précédents est du côté de son camp ;
+ * - à 2 joueurs, dès qu'un joueur est placé, l'autre est dans le camp opposé ;
+ * - un joueur qui n'a pas encore joué est affiché du côté du camp qu'il
+ *   rejoindrait en jouant ce coup-ci (camp du coup n°`index`).
+ * Seuls les coups précédents comptent (comme pour le grisage) : un joueur ne
+ * change donc pas de côté pendant qu'on choisit, seulement d'un coup à l'autre.
+ */
+export function playerSides(
+  previousSteps: readonly SequenceStep[],
+  index: number,
+  playersCount: number,
+): { left: SequencePlayer[]; right: SequencePlayer[] } | null {
+  if (index === 0) return null;
+  const players = sequencePlayers(playersCount);
+  const camps = playerCamps(previousSteps.slice(0, index));
+  if (playersCount <= 2) {
+    const known = players.find((p) => camps.has(p));
+    const other = players.find((p) => p !== known);
+    if (known !== undefined && other !== undefined && !camps.has(other)) {
+      camps.set(other, camps.get(known) === 1 ? 0 : 1);
+    }
+  }
+  const currentHalf = stepHalf(index);
+  const left: SequencePlayer[] = [];
+  const right: SequencePlayer[] = [];
+  for (const p of players) {
+    // Camp 1 (celui du coup n°1) à gauche, camp 0 à droite.
+    ((camps.get(p) ?? currentHalf) === 1 ? left : right).push(p);
+  }
+  return { left, right };
+}
+
+/**
  * Le joueur peut-il jouer le coup n°`index`, vu les coups qui le précèdent ?
  * Sert au grisage de « Qui joue ? » (même mécanique que le grisage des coups :
  * seuls les coups précédents comptent, les conflits avec les coups suivants
