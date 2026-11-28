@@ -46,7 +46,7 @@ const ZONE_PHRASES: Record<CourtZone, string> = {
  * - « Coup » : la même grille de 12 coups (ShotGrid), toujours à la même place ; un coup
  *   est disponible si ses zones de départ contiennent la profondeur de la
  *   zone « Depuis » ; services toujours grisés ; « Au choix » jamais ;
- * - « Direction » (optionnelle) : Droit / Croisé / Centre sur un côté,
+ * - « Direction » (optionnelle) : Croisé / Centre / Droit sur un côté,
  *   Gauche / Centre / Droite au centre.
  * Pas d'enchaînement entre les frappes : chacune a son propre point de départ.
  */

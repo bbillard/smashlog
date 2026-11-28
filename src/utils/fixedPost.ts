@@ -565,7 +565,7 @@ export function isStrikeShotAvailable(shot: ShotId, from: CourtSpot | undefined)
   return def.startZones.includes(from.depth);
 }
 
-/** Libellés de direction : Droit / Croisé / Centre sur un côté, Gauche / Centre / Droite au centre. */
+/** Libellés de direction : Croisé / Centre / Droit sur un côté, Gauche / Centre / Droite au centre. */
 export function strikeDirectionContext(from: CourtSpot) {
   return sideContext(from.side);
 }

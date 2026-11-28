@@ -67,14 +67,17 @@ export const SHOT_DIRECTION_LABELS: Record<ShotDirection, string> = {
 };
 
 /**
- * Les trois boutons de direction du panneau de saisie, toujours à la même
- * place : frappeur sur un côté → Droit / Croisé / Centre ; frappeur au
- * centre → les mêmes boutons affichent Gauche / Centre / Droite.
+ * Les trois boutons de direction des panneaux de saisie (séquence de coups,
+ * frappes du multivolant), toujours à la même place : frappeur sur un côté →
+ * Croisé / Centre / Droit ; frappeur au centre → les mêmes boutons affichent
+ * Gauche / Centre / Droite.
+ * Choix produit du 28/11 : « Centre » toujours au milieu, et « Droit » sur le
+ * bouton de droite comme « Droite », pour ne pas confondre les deux libellés.
  */
 export const DIRECTION_SLOTS: readonly { side: ShotDirection; center: ShotDirection }[] = [
-  { side: "droit", center: "gauche" },
-  { side: "croise", center: "centre" },
-  { side: "centre", center: "droite" },
+  { side: "croise", center: "gauche" },
+  { side: "centre", center: "centre" },
+  { side: "droit", center: "droite" },
 ];
 
 export const COURT_ZONE_LABELS: Record<CourtZone, string> = {

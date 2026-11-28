@@ -65,7 +65,7 @@ const FROM_SIDE_OPTIONS: readonly { value: CourtSide; label: string }[] = [
  * - Grille : TOUJOURS les 12 coups, même ordre, même place ; les coups
  *   impossibles sont grisés (isShotAvailable).
  * - Direction : trois boutons fixes dont les libellés suivent la position du
- *   frappeur (côté → Droit / Croisé / Centre, centre → Gauche / Centre /
+ *   frappeur (côté → Croisé / Centre / Droit, centre → Gauche / Centre /
  *   Droite), cf. directionContextAt.
  * - Le parent remonte ce composant (prop `key`) à chaque nouveau coup pour
  *   réinitialiser la sélection.
