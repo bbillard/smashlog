@@ -31,19 +31,26 @@ export interface ShotDefinition {
 
 const ALL_ZONES: readonly CourtZone[] = ["avant", "milieu", "fond"];
 
+/*
+ * L'ordre de ce tableau est l'ordre d'affichage des grilles de coups (3 par
+ * ligne) : séquence de coups, frappes du multivolant, coups attendus du poste
+ * fixe. Choix produit du 28/11 : services + « Au choix » en tête, puis jeu à
+ * l'avant, coups du fond, et Slice / Block / Rush. Les règles de grisage ne
+ * dépendent pas de cet ordre.
+ */
 export const SHOTS: readonly ShotDefinition[] = [
   { id: "service_court", label: "Service court", startZones: ["avant"], arrivalZones: ["avant"], isService: true },
   { id: "service_long", label: "Service long", startZones: ["avant"], arrivalZones: ["fond"], isService: true },
-  { id: "lob", label: "Lob", startZones: ["avant", "milieu"], arrivalZones: ["fond"], isService: false },
+  { id: "au_choix", label: "Au choix", startZones: ALL_ZONES, arrivalZones: ALL_ZONES, isService: false },
   { id: "contre_amorti", label: "Contre-amorti", startZones: ["avant"], arrivalZones: ["avant"], isService: false },
   { id: "drive", label: "Drive", startZones: ["avant", "milieu", "fond"], arrivalZones: ["milieu"], isService: false },
-  { id: "degagement", label: "Dégagement", startZones: ["fond"], arrivalZones: ["fond"], isService: false },
+  { id: "lob", label: "Lob", startZones: ["avant", "milieu"], arrivalZones: ["fond"], isService: false },
   { id: "amorti", label: "Amorti", startZones: ["fond", "milieu"], arrivalZones: ["avant"], isService: false },
-  { id: "slice", label: "Slice", startZones: ["fond", "milieu"], arrivalZones: ["avant"], isService: false },
   { id: "smash", label: "Smash", startZones: ["fond", "milieu"], arrivalZones: ["milieu"], isService: false },
-  { id: "rush", label: "Rush", startZones: ["avant"], arrivalZones: ["milieu"], isService: false },
+  { id: "degagement", label: "Dégagement", startZones: ["fond"], arrivalZones: ["fond"], isService: false },
+  { id: "slice", label: "Slice", startZones: ["fond", "milieu"], arrivalZones: ["avant"], isService: false },
   { id: "block", label: "Block", startZones: ["avant", "milieu"], arrivalZones: ["avant", "milieu"], isService: false },
-  { id: "au_choix", label: "Au choix", startZones: ALL_ZONES, arrivalZones: ALL_ZONES, isService: false },
+  { id: "rush", label: "Rush", startZones: ["avant"], arrivalZones: ["milieu"], isService: false },
 ];
 
 export const SHOTS_BY_ID: Record<ShotId, ShotDefinition> = Object.fromEntries(
