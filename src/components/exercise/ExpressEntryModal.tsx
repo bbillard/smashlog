@@ -127,7 +127,8 @@ function ExpressEntryContent({
         </View>
       </View>
 
-      {/* 2e choix — Type d'exercice. En multivolant, le poste fixe est imposé. */}
+      {/* 2e choix — Type d'exercice. En multivolant, le poste fixe est imposé
+          (« Séquence de coups » grisée). */}
       <View style={expressStyles.section}>
         <SectionLabel>Type d'exercice</SectionLabel>
         <View style={expressStyles.twoCols}>
@@ -136,7 +137,9 @@ function ExpressEntryContent({
             disabled={multishuttle}
             label="Séquence de coups"
             hint="Chaque coup, dans l'ordre"
-            note={multishuttle ? "Indisponible en multivolant" : undefined}
+            // Pas de mention « Indisponible en multivolant » : le grisé suffit, et
+            // une ligne en plus agrandissait la carte (les deux cartes changeaient
+            // de taille au passage en multivolant).
             onPress={() => switchTo(draft.distribution, "sequence")}
           />
           <OptionCard
