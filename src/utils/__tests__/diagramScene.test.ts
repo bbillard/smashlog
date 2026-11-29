@@ -87,9 +87,31 @@ test("plusieurs postes : chaque retour va vers le relanceur qui a envoyé dans l
   assert.ok(toB.every((a) => distance(a.to, spotCenter(spot("avant", "droite"), 1)) < 1e-9));
   // C travaille : les petites pastilles et les flèches sont à sa couleur.
   assert.ok(scene.arrows.every((a) => a.player === "C"));
-  // Même zone envoyée par A et B : pastilles écartées.
+  // Même zone (fond droit) envoyée par A et B, en aléatoire : une seule
+  // pastille, d'où partent les deux flèches.
   const small = scene.badges.filter((b) => b.size === "small");
-  assert.ok(distance(small[0].at, small[2].at) > 0.1);
+  assert.equal(small.length, 2);
+  const fondDroit = spotCenter(spot("fond", "droite"), 0);
+  const fromFondDroit = scene.arrows.filter((a) => distance(a.from, fondDroit) < 1e-9);
+  assert.equal(fromFondDroit.length, 2);
+});
+
+test("« Dans l'ordre » : même zone envoyée par deux postes → deux pastilles numérotées, écartées", () => {
+  const sequence = continuous({
+    fixedPosts: [
+      { player: "A", zone: spot("avant", "gauche"), targets: targets(spot("fond", "droite")) },
+      { player: "B", zone: spot("avant", "droite"), targets: targets(spot("fond", "droite")) },
+    ],
+    order: "ordre",
+    orderedSends: [
+      { player: "B", target: spot("fond", "droite") },
+      { player: "A", target: spot("fond", "droite") },
+    ],
+  });
+  const small = fixedPostContinuousScene(sequence, 3).badges.filter((b) => b.size === "small");
+  assert.equal(small.length, 2);
+  assert.deepEqual(small.map((b) => b.label).sort(), ["1", "2"]);
+  assert.ok(distance(small[0].at, small[1].at) > 0.1);
 });
 
 test("les flèches qui convergent ont des courbures différentes quand elles sont alignées", () => {

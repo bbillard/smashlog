@@ -42,18 +42,19 @@ interface SchemaHeaderTextProps {
  */
 export function SchemaHeader({ sequence, exerciseName, actions }: SchemaHeaderTextProps) {
   const cues = diagramContextCues(sequence);
+  const kickerParts = [...diagramContextLine(sequence).split(" · "), ...cues];
   return (
     <View style={styles.header}>
       <View style={styles.headerText}>
-        <View style={styles.kickerRow}>
-          <Text style={styles.kicker} numberOfLines={1}>
-            {diagramContextLine(sequence)}
-          </Text>
-          {cues.length > 0 ? (
-            <Text style={styles.kicker} numberOfLines={1}>
-              {` · ${cues.join(" · ")}`}
+        {/* Ligne de contexte + consignes : chaque élément reste entier et passe
+            à la ligne s'il ne tient pas (plus de troncature « ↻… » quand les
+            boutons PNG / fermer prennent la place — retour de test du 29/11). */}
+        <View style={styles.kickerRow} accessibilityLabel={kickerParts.join(", ")}>
+          {kickerParts.map((part, i) => (
+            <Text key={`${i}-${part}`} style={styles.kicker}>
+              {i < kickerParts.length - 1 ? `${part} · ` : part}
             </Text>
-          ) : null}
+          ))}
         </View>
         <Text style={styles.title} numberOfLines={2} accessibilityRole="header">
           {exerciseName}

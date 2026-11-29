@@ -700,7 +700,10 @@ export function fixedPostSummary(sequence: FixedPostContinuousDraft | FixedPostM
     return isMultishuttleOrdered(sequence) ? base : `${base} · aléatoire`;
   }
   const posts = sequence.fixedPosts.length;
-  const zones = sequence.fixedPosts.reduce((count, p) => count + p.targets.length, 0);
+  // Zones distinctes : deux relanceurs qui envoient dans la même zone ne la
+  // comptent qu'une fois (retour de test du 29/11 : « 6 zones » pour 3 zones
+  // communes à A et B).
+  const zones = new Set(sequence.fixedPosts.flatMap((p) => p.targets.map((t) => spotKey(t.zone)))).size;
   return `Poste fixe · ${posts} relanceur${posts > 1 ? "s" : ""} · ${zones} zone${zones > 1 ? "s" : ""}`;
 }
 

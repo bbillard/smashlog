@@ -160,6 +160,10 @@ export function convergingCurvatures(froms: readonly DiagramPoint[], to: Diagram
  *   pointe s'arrête avant la pastille du relanceur.
  * - Pas de flèche pour les envois du relanceur : ils sont implicites (il
  *   envoie dans chaque zone surlignée).
+ * - Plusieurs relanceurs qui envoient dans la même zone : en aléatoire, UNE
+ *   pastille dans la zone, d'où partent les flèches vers chaque relanceur
+ *   (retour de test du 29/11) ; en « Dans l'ordre », une pastille par envoi
+ *   (chacune porte son numéro), écartées.
  * Plusieurs joueurs qui travaillent : les pastilles prennent la couleur du
  * premier (ordre A–D) ; la légende du bas les liste tous.
  */
@@ -184,11 +188,19 @@ export function fixedPostContinuousScene(
   const postCenter = new Map(sequence.fixedPosts.map((p) => [p.player, spotCenter(p.zone, 1)]));
   const sends = continuousSends(sequence).filter((s) => postCenter.has(s.player));
   const worker = continuousWorkers(sequence.fixedPosts, playersCount)[0] ?? "A";
-  // Deux postes qui envoient dans la même zone : pastilles écartées.
-  const from = spreadPoints(
-    sends.map((s) => spotCenter(s.target, 0)),
+  // Point de départ de chaque retour. En aléatoire, une pastille par zone
+  // (partagée par les relanceurs qui y envoient) ; en « Dans l'ordre », une
+  // par envoi, car chacune porte son numéro. Pastilles qui se chevauchent
+  // (même zone en « Dans l'ordre ») : écartées.
+  const ordered = sequence.order === "ordre";
+  const startKeys = sends.map((s) => (ordered ? `${s.player}-${spotKey(s.target)}` : spotKey(s.target)));
+  const uniqueKeys = [...new Set(startKeys)];
+  const uniqueSends = uniqueKeys.map((k) => sends[startKeys.indexOf(k)]);
+  const uniqueFrom = spreadPoints(
+    uniqueSends.map((s) => spotCenter(s.target, 0)),
     minDistance * SMALL_BADGE_RATIO,
   );
+  const from = startKeys.map((k) => uniqueFrom[uniqueKeys.indexOf(k)]);
 
   const curvatures = sends.map(() => 0);
   postCenter.forEach((to, player) => {
@@ -209,12 +221,12 @@ export function fixedPostContinuousScene(
     startsAtSmallBadge: true,
   }));
 
-  sends.forEach((send, i) => {
-    const number = sendNumber(sequence, send.player, send.target);
+  uniqueSends.forEach((send, i) => {
+    const number = ordered ? sendNumber(sequence, send.player, send.target) : undefined;
     badges.push({
-      key: `bw${send.player}-${spotKey(send.target)}`,
+      key: `bw${uniqueKeys[i]}`,
       player: worker,
-      at: from[i],
+      at: uniqueFrom[i],
       label: number !== undefined ? String(number) : "",
       size: "small",
     });

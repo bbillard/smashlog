@@ -8,6 +8,7 @@ import { listLayout, sequenceListItems } from "@/src/utils/diagramLayout";
 import { validateImportedSequence } from "@/src/utils/exerciseTransfer";
 import { isExpressDraftValid, parseExerciseSequence } from "@/src/utils/expressEntry";
 import {
+  fixedPostSummary,
   FixedPostContinuousDraft,
   finalizeFixedPostContinuous,
   findInvalidReturnShots,
@@ -208,4 +209,20 @@ test("liste sous le schéma : coups attendus après la zone, une colonne s'il y 
   );
   assert.equal(listLayout(sequence), "single");
   assert.equal(listLayout(fourCorners()), "grid");
+});
+
+test("badge résumé : les zones communes à plusieurs relanceurs ne comptent qu'une fois", () => {
+  const sequence = {
+    schemaVersion: 1 as const,
+    kind: "poste_fixe" as const,
+    distribution: "volant_continu" as const,
+    fixedPosts: [
+      { player: "A" as const, zone: spot("avant", "gauche"), targets: [{ zone: FOND_G }, { zone: FOND_D }, { zone: spot("milieu", "centre") }] },
+      { player: "B" as const, zone: spot("avant", "droite"), targets: [{ zone: FOND_G }, { zone: FOND_D }, { zone: spot("milieu", "centre") }] },
+    ],
+    order: "aleatoire" as const,
+    ending: "boucle" as const,
+    generatedText: "",
+  };
+  assert.equal(fixedPostSummary(sequence), "Poste fixe · 2 relanceurs · 3 zones");
 });
