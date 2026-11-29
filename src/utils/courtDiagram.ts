@@ -74,6 +74,24 @@ export function courtLines(): DiagramSegment[] {
   ];
 }
 
+/**
+ * Lignes d'UN demi-terrain, pour le sélecteur de zones de la Saisie express :
+ * mêmes lignes que le schéma (courtLines), exprimées en distance au filet
+ * (y = 0 au filet, y = halfLength à la ligne de fond). Le filet lui-même n'en
+ * fait pas partie (dessiné à part, en haut).
+ */
+export function halfCourtLines(): DiagramSegment[] {
+  const { length: L, halfLength: N } = COURT;
+  const clip = (y: number) => Math.min(Math.max(y, N), L) - N;
+  return courtLines()
+    .filter((seg) => Math.max(seg.from.y, seg.to.y) > N)
+    .map((seg) => ({
+      from: { x: seg.from.x, y: clip(seg.from.y) },
+      to: { x: seg.to.x, y: clip(seg.to.y) },
+    }))
+    .filter((seg) => !(seg.from.y === seg.to.y && seg.from.y === 0));
+}
+
 /** Filet (légèrement débordant) et poteaux sur les lignes de côté de double. */
 export function courtNet(): { line: DiagramSegment; posts: DiagramPoint[] } {
   const { width: W, halfLength: N } = COURT;

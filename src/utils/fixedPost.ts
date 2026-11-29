@@ -60,12 +60,6 @@ const SIDE_WORDS: Record<CourtSide, string> = {
   droite: "droit",
 };
 
-const SIDE_INITIALS: Record<CourtSide, string> = {
-  gauche: "G",
-  centre: "C",
-  droite: "D",
-};
-
 const DEPTH_WITH_ARTICLE: Record<CourtZone, { de: string; a: string }> = {
   avant: { de: "l'avant", a: "à l'avant" },
   milieu: { de: "le milieu", a: "au milieu" },
@@ -83,11 +77,6 @@ export function sameSpot(a: CourtSpot | undefined, b: CourtSpot | undefined): bo
 /** Libellé de liste : « Fond gauche », « Avant centre », « Milieu droit ». */
 export function spotLabel(spot: CourtSpot): string {
   return `${COURT_ZONE_LABELS[spot.depth]} ${SIDE_WORDS[spot.side]}`;
-}
-
-/** Libellé de case du mini demi-terrain : « Avant G ». */
-export function spotShortLabel(spot: CourtSpot): string {
-  return `${COURT_ZONE_LABELS[spot.depth]} ${SIDE_INITIALS[spot.side]}`;
 }
 
 /** En minuscules dans une phrase : « fond gauche ». */

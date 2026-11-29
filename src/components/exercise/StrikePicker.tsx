@@ -118,7 +118,6 @@ export function StrikePicker({
               accessibilityPrefix="Frappe depuis"
               onPress={chooseFrom}
               compact
-              showLegend={false}
             />
           </View>
 
