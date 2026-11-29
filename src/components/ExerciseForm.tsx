@@ -1,6 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useNavigation, usePreventRemove } from "@react-navigation/native";
+import { useRef, useState } from "react";
 import {
   Alert,
   Image,
@@ -26,6 +27,7 @@ import { DEFAULT_LABELS } from "@/src/data/exerciseData";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
 import { fonts } from "@/src/theme/typography";
 import { Exercise, ExerciseSequence } from "@/src/types/index";
+import { hasUnsavedExerciseChanges, initialFormValues } from "@/src/utils/exerciseFormChanges";
 import { applyGeneratedText } from "@/src/utils/exerciseSequence";
 import { generateExpressText, hasDiagram, sequenceConflict } from "@/src/utils/expressEntry";
 
@@ -172,6 +174,7 @@ export function ExerciseForm({
   isSaving,
 }: ExerciseFormProps) {
   const { theme } = useAppTheme();
+  const navigation = useNavigation();
 
   // ── Required fields ──
   const [name, setName] = useState(initialData?.name ?? "");
@@ -233,6 +236,50 @@ export function ExerciseForm({
     description.trim().length > 0 &&
     playersCount !== null &&
     selectedLabels.length > 0;
+
+  // ── Quitter sans enregistrer ──
+  // Confirmation avant de perdre une saisie (retour de test du 29/11, même
+  // logique que le wizard de séance), seulement si quelque chose a changé
+  // depuis l'ouverture. usePreventRemove couvre le bouton « Mes exercices »
+  // (onCancel → router.back()), le geste de retour iOS et le bouton retour
+  // Android. Après un enregistrement, l'écran parent navigue lui-même : on
+  // laisse alors passer sans confirmation.
+  const [initialValues] = useState(() => initialFormValues(initialData));
+  const leavingAfterSave = useRef(false);
+  const hasChanges = hasUnsavedExerciseChanges(initialValues, {
+    name,
+    description,
+    playersCount,
+    labels: selectedLabels,
+    sequence,
+    durationMinutes,
+    level,
+    orientation,
+    attentionPoints,
+    variantEasier,
+    variantHarder,
+    source,
+    photos,
+  });
+
+  usePreventRemove(hasChanges, ({ data }) => {
+    if (leavingAfterSave.current) {
+      navigation.dispatch(data.action);
+      return;
+    }
+    const message =
+      mode === "create"
+        ? "Cet exercice n'est pas enregistré : les informations saisies seront perdues."
+        : "Tes modifications ne sont pas enregistrées et seront perdues.";
+    if (Platform.OS === "web") {
+      if (globalThis.confirm?.(`Revenir à Mes exercices ? ${message}`)) navigation.dispatch(data.action);
+      return;
+    }
+    Alert.alert("Revenir à Mes exercices ?", message, [
+      { text: "Annuler", style: "cancel" },
+      { text: "Quitter", style: "destructive", onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
 
   // ── Handlers ──
   function toggleLabel(label: string) {
@@ -341,7 +388,13 @@ export function ExerciseForm({
       sequence: hasDiagram(sequenceToSave) ? sequenceToSave : undefined,
     };
 
-    await onSave(payload);
+    // L'écran parent navigue après l'enregistrement : pas de confirmation.
+    leavingAfterSave.current = true;
+    try {
+      await onSave(payload);
+    } finally {
+      leavingAfterSave.current = false;
+    }
   }
 
   // ── Render ──
