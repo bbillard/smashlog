@@ -254,7 +254,12 @@ export default function ExercisesScreen() {
     <Screen>
       {/* ─── Header ─── */}
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Text style={[styles.title, { color: theme.text }]}>Mes exercices</Text>
+        {/* Titre sur une ligne, même taille que les autres onglets ; filet de
+            sécurité sur petit écran (réduction automatique plutôt que retour
+            à la ligne). */}
+        <Text style={[styles.title, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+          Mes exercices
+        </Text>
         <Pressable
           onPress={handlePickImportFile}
           disabled={isPicking}
@@ -263,11 +268,14 @@ export default function ExercisesScreen() {
           style={[styles.importBtn, { borderColor: theme.border, opacity: isPicking ? 0.6 : 1 }]}
           hitSlop={8}
         >
-          <Ionicons name="download-outline" size={15} color={theme.text} />
-          <Text style={[styles.importBtnText, { color: theme.text }]}>Importer</Text>
+          {/* Icône seule (libellé d'accessibilité « Importer des exercices ») :
+              avec le texte « Importer », le titre passait sur deux lignes. */}
+          <Ionicons name="download-outline" size={17} color={theme.text} />
         </Pressable>
         <Pressable
           onPress={() => router.push("/exercise/new")}
+          accessibilityRole="button"
+          accessibilityLabel="Nouvel exercice"
           style={[styles.addBtn, { backgroundColor: theme.primary }]}
           hitSlop={8}
         >
@@ -483,17 +491,12 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
   },
   importBtn: {
+    width: 34,
     height: 34,
-    paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: 1,
-    flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-  },
-  importBtnText: {
-    fontSize: 12,
-    fontFamily: fonts.bodySemiBold,
+    justifyContent: "center",
   },
   addBtn: {
     width: 34,
