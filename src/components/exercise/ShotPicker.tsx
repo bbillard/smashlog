@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ScrollHintView } from "@/src/components/ScrollHintView";
 import { PlayerBadge } from "@/src/components/exercise/PlayerBadge";
 import { SEQUENCE_PLAYER_COLORS, SEQUENCE_PLAYER_COLORS_BG } from "@/src/constants/sequenceColors";
 import { DIRECTION_SLOTS, SHOTS } from "@/src/data/shots";
@@ -187,7 +188,12 @@ export function ShotPicker({
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollHintView
+          fadeColor={theme.surface}
+          containerStyle={{ flexShrink: 1 }}
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Qui joue */}
           <View style={styles.section}>
             <Text style={[styles.sectionLabel, { color: theme.tertiaryText }]}>
@@ -331,7 +337,7 @@ export function ShotPicker({
               })}
             </View>
           </View>
-        </ScrollView>
+        </ScrollHintView>
 
         <View style={styles.footer}>
           {mode === "add" ? (

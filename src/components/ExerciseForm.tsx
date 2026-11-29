@@ -9,7 +9,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleProp,
   StyleSheet,
   Text,
@@ -19,6 +18,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { ScrollHintView } from "@/src/components/ScrollHintView";
 import { ExpressEntryBlock } from "@/src/components/exercise/ExpressEntryBlock";
 import { ExpressEntryModal } from "@/src/components/exercise/ExpressEntryModal";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
@@ -438,7 +438,9 @@ export function ExerciseForm({
           </Text>
         </View>
 
-        <ScrollView
+        <ScrollHintView
+          fadeColor={theme.background}
+          containerStyle={styles.flex}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
@@ -770,7 +772,7 @@ export function ExerciseForm({
           ) : null}
 
           <View style={styles.bottomSpacer} />
-        </ScrollView>
+        </ScrollHintView>
 
       </KeyboardAvoidingView>
 

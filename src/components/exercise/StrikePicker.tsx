@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ScrollHintView } from "@/src/components/ScrollHintView";
 import { CourtZonePicker } from "@/src/components/exercise/CourtZonePicker";
 import { SectionLabel } from "@/src/components/exercise/ExpressEntryParts";
 import { ShotGrid } from "@/src/components/exercise/ShotGrid";
@@ -110,7 +111,12 @@ export function StrikePicker({
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollHintView
+          fadeColor={theme.surface}
+          containerStyle={{ flexShrink: 1 }}
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.section}>
             <SectionLabel hint={`demi-terrain de ${worker}, face au filet`}>Depuis</SectionLabel>
             <CourtZonePicker
@@ -158,7 +164,7 @@ export function StrikePicker({
               })}
             </View>
           </View>
-        </ScrollView>
+        </ScrollHintView>
 
         <View style={styles.footer}>
           {mode === "add" ? (

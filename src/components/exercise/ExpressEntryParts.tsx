@@ -1,7 +1,8 @@
 import { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ScrollHintView } from "@/src/components/ScrollHintView";
 import { PlayerBadge } from "@/src/components/exercise/PlayerBadge";
 import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { SEQUENCE_PLAYER_COLORS, SEQUENCE_PLAYER_COLORS_BG } from "@/src/constants/sequenceColors";
@@ -46,7 +47,13 @@ export function ExpressLayout({ choices, cues, preview, canValidate, onValidate,
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollHintView
+        fadeColor={theme.background}
+        containerStyle={styles.flex}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         {choices}
         {children}
         {cues}
@@ -56,7 +63,7 @@ export function ExpressLayout({ choices, cues, preview, canValidate, onValidate,
             <Text style={[styles.previewText, { color: theme.text }]}>{preview}</Text>
           </View>
         ) : null}
-      </ScrollView>
+      </ScrollHintView>
       <View style={[styles.footer, { borderTopColor: theme.border, paddingBottom: 12 + insets.bottom }]}>
         <PrimaryButton label="Valider" onPress={onValidate} disabled={!canValidate} />
       </View>

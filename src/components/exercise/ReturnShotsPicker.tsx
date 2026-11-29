@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ScrollHintView } from "@/src/components/ScrollHintView";
 import { SectionLabel } from "@/src/components/exercise/ExpressEntryParts";
 import { ShotGrid } from "@/src/components/exercise/ShotGrid";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
@@ -60,7 +61,12 @@ export function ReturnShotsPicker({ zone, workersLabel, initial = [], onValidate
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollHintView
+          fadeColor={theme.surface}
+          containerStyle={{ flexShrink: 1 }}
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={styles.section}>
             <SectionLabel hint={`plusieurs choix possibles, jouables depuis ${zonesPhrase([zone.depth])}`}>Coups</SectionLabel>
             <ShotGrid
@@ -73,7 +79,7 @@ export function ReturnShotsPicker({ zone, workersLabel, initial = [], onValidate
               « Au choix » désélectionne les autres coups. Le retour vise toujours le poste fixe : pas de direction à saisir.
             </Text>
           </View>
-        </ScrollView>
+        </ScrollHintView>
 
         <Pressable
           onPress={() => onValidate(shots)}
