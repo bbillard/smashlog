@@ -201,9 +201,18 @@ export function MultishuttleEditor({ frame, value: draft, onChange, playersCount
                     <Ionicons name="chevron-down" size={18} color={theme.secondaryText} />
                   </Pressable>
                 </View>
-              ) : (
-                <View style={styles.moveSpacer} />
-              )}
+              ) : null}
+              {/* Suppression directe depuis la liste, comme pour les coups de la
+                  séquence (retour de test du 29/11). */}
+              <Pressable
+                onPress={() => handleDelete(index)}
+                accessibilityRole="button"
+                accessibilityLabel={`Supprimer la frappe ${index + 1}`}
+                hitSlop={4}
+                style={styles.deleteButton}
+              >
+                <Ionicons name="trash-outline" size={17} color={theme.secondaryText} />
+              </Pressable>
             </Pressable>
           );
         })}
@@ -305,8 +314,11 @@ const styles = StyleSheet.create({
   moveButtons: {
     flexDirection: "row",
   },
-  moveSpacer: {
-    width: 8,
+  deleteButton: {
+    width: 36,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   moveButton: {
     width: 36,
