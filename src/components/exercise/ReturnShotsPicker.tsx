@@ -127,9 +127,11 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  // Syne Bold (pas ExtraBold) : titre long « Coups attendus · Fond droit »,
+  // réduit pour tenir sur une ligne, illisible en ExtraBold (retour du 29/11).
   title: {
     fontSize: 20,
-    fontFamily: fonts.displayExtraBold,
+    fontFamily: fonts.displayBold,
   },
   subtitle: {
     fontSize: 13,
@@ -160,8 +162,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  // Même graisse que les boutons principaux de l'app (PrimaryButton).
   buttonText: {
     fontSize: 15,
-    fontFamily: fonts.displayExtraBold,
+    fontFamily: fonts.displayBold,
   },
 });
