@@ -66,7 +66,8 @@ function fourCorners(targets: FixedPostTarget[] = [{ zone: FOND_G }, { zone: FON
 test("grisage par profondeur de la zone d'envoi (jamais selon l'arrivée)", () => {
   assert.deepEqual(available(AVANT_D), ["au_choix", "block", "contre_amorti", "drive", "lob", "rush"]);
   assert.deepEqual(available(FOND_G), ["amorti", "au_choix", "degagement", "drive", "slice", "smash"]);
-  assert.deepEqual(available(spot("milieu", "centre")), ["amorti", "au_choix", "block", "drive", "lob", "slice", "smash"]);
+  // Smash et Slice depuis le fond uniquement (choix produit du 29/11).
+  assert.deepEqual(available(spot("milieu", "centre")), ["amorti", "au_choix", "block", "drive", "lob"]);
   for (const zone of [AVANT_G, spot("milieu", "droite"), FOND_D]) {
     assert.equal(isReturnShotAvailable("service_court", zone), false);
     assert.equal(isReturnShotAvailable("service_long", zone), false);

@@ -177,12 +177,12 @@ test("suppression d'un coup qui suivait un « Au choix » : le suivant doit pré
     { player: "B", shot: "au_choix" },
     { player: "A", shot: "drive", fromSide: "gauche" },
     { player: "B", shot: "drive" },
-    { player: "A", shot: "smash" },
+    { player: "A", shot: "amorti" },
   ]);
   assert.deepEqual(validateSequence(sequence, 2), []);
   const errors = validateSequence(without(sequence, "s3"), 2);
   assert.equal(errorsByStep(errors).get("s4")?.code, "missing_from_side");
-  // Le coup 4 est aussi en same_camp (B deux fois de suite) ; le smash de A reste jouable.
+  // Le coup 4 est aussi en same_camp (B deux fois de suite) ; l'amorti de A reste jouable.
   assert.equal(errorSummary(errors), "1 coup à corriger");
 });
 
@@ -268,4 +268,19 @@ test("import : la même validation rejette une séquence qui ne respecte pas l'a
   });
   assert.equal(validateImportedSequence(raw(["A", "A"]), 2), undefined);
   assert.notEqual(validateImportedSequence(raw(["A", "B"]), 2), undefined);
+});
+
+test("smash et slice depuis le fond uniquement : pas de smash juste après un smash", () => {
+  const sequence = seq([
+    { player: "A", shot: "degagement", fromSide: "droite" },
+    { player: "B", shot: "smash" },
+    { player: "A", shot: "smash" },
+  ]);
+  assert.equal(errorsByStep(validateSequence(sequence, 2)).get("s3")?.code, "shot_unreachable");
+  const afterSmash = seq([
+    { player: "A", shot: "degagement", fromSide: "droite" },
+    { player: "B", shot: "smash" },
+    { player: "A", shot: "slice" },
+  ]);
+  assert.equal(errorsByStep(validateSequence(afterSmash, 2)).get("s3")?.code, "shot_unreachable");
 });
