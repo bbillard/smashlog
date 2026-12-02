@@ -18,7 +18,8 @@ import { schemaLegend } from "@/src/utils/diagramScene";
 
 const CARD_PADDING_H = 12;
 const CARD_PADDING_V = 10;
-const CARD_GAP = 4;
+/** Espace entre les éléments de la carte (consignes, légendes, terrain). */
+export const CARD_GAP = 4;
 const LOGO_HEIGHT = 12;
 
 /** Largeur prise par les marges intérieures de la carte. */
@@ -35,18 +36,16 @@ interface SchemaHeaderTextProps {
 
 /**
  * En-tête : ligne de contexte lime en petites capitales, nom de l'exercice
- * (2 lignes au plus). Les consignes complètent la ligne de contexte
- * (« VOLANT CONTINU · ↻ EN BOUCLE · EN RETARD ») : segment à part dans une
- * rangée qui passe à la ligne, pour qu'elles descendent en bloc sur une
- * seconde ligne plutôt que d'être coupées au milieu d'un libellé.
+ * (2 lignes au plus). Les consignes ne sont plus dans cette ligne (peu
+ * lisible avec 3-4 consignes, retour de test du 02/12) : elles sont en tête
+ * de la carte du terrain (SchemaCourtCard).
  */
 export function SchemaHeader({ sequence, exerciseName, actions }: SchemaHeaderTextProps) {
-  const cues = diagramContextCues(sequence);
-  const kickerParts = [...diagramContextLine(sequence).split(" · "), ...cues];
+  const kickerParts = diagramContextLine(sequence).split(" · ");
   return (
     <View style={styles.header}>
       <View style={styles.headerText}>
-        {/* Ligne de contexte + consignes : chaque élément reste entier et passe
+        {/* Ligne de contexte : chaque élément reste entier et passe
             à la ligne s'il ne tient pas (plus de troncature « ↻… » quand les
             boutons PNG / fermer prennent la place — retour de test du 29/11). */}
         <View style={styles.kickerRow} accessibilityLabel={kickerParts.join(", ")}>
@@ -72,17 +71,25 @@ interface SchemaCourtCardProps {
   courtWidth: number;
   style?: StyleProp<ViewStyle>;
   onLayout?: (size: { width: number; height: number }) => void;
+  /**
+   * Hauteur occupée par la rangée des consignes (0 sans consigne), pour que
+   * l'appelant réduise le terrain d'autant (vue plein écran).
+   */
+  onCuesHeight?: (height: number) => void;
   onLogoLoad?: () => void;
 }
 
 /**
- * Carte du terrain : légende du camp du haut, terrain en portrait, légende
- * du camp du bas et logo en bas à droite. Le logo a sa colonne réservée
+ * Carte du terrain : consignes (puces, s'il y en a), légende du camp du
+ * haut, terrain en portrait, légende du camp du bas et logo en bas à droite.
+ * Les consignes passent à la ligne selon leur nombre ; à l'écran, leur
+ * hauteur est remontée (onCuesHeight) et le terrain se réduit d'autant. Le logo a sa colonne réservée
  * (et une colonne vide de même largeur à gauche) : il ne chevauche jamais la
  * légende, qui reste centrée.
  */
-export function SchemaCourtCard({ sequence, playersCount, courtWidth, style, onLayout, onLogoLoad }: SchemaCourtCardProps) {
+export function SchemaCourtCard({ sequence, playersCount, courtWidth, style, onLayout, onCuesHeight, onLogoLoad }: SchemaCourtCardProps) {
   const legend = schemaLegend(sequence, playersCount);
+  const cues = diagramContextCues(sequence);
   const logoWidth = schemaLogoWidth(LOGO_HEIGHT);
   return (
     <View
@@ -93,6 +100,19 @@ export function SchemaCourtCard({ sequence, playersCount, courtWidth, style, onL
           : undefined
       }
     >
+      {cues.length > 0 ? (
+        <View
+          style={styles.cuesRow}
+          accessibilityLabel={`Consignes : ${cues.join(", ")}`}
+          onLayout={onCuesHeight ? (e) => onCuesHeight(e.nativeEvent.layout.height) : undefined}
+        >
+          {cues.map((cue) => (
+            <View key={cue} style={styles.cueChip}>
+              <Text style={styles.cueText}>{cue}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       <DiagramLegend variant="dot" players={legend.top} role={legend.topRole} color={SCHEMA_SCREEN_COLORS.legend} />
       {courtWidth > 0 ? (
         <CourtDiagram sequence={sequence} playersCount={playersCount} orientation="portrait" width={courtWidth} />
@@ -154,6 +174,27 @@ const styles = StyleSheet.create({
     gap: CARD_GAP,
     alignItems: "center",
     justifyContent: "center",
+  },
+  cuesRow: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 6,
+    paddingBottom: 2,
+  },
+  cueChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: SCHEMA_SCREEN_COLORS.accentBorder,
+    backgroundColor: SCHEMA_SCREEN_COLORS.accentBg,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  cueText: {
+    fontSize: 12,
+    fontFamily: fonts.bodySemiBold,
+    color: SCHEMA_SCREEN_COLORS.accent,
   },
   courtPlaceholder: {
     flex: 1,

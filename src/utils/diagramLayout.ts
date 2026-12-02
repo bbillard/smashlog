@@ -47,10 +47,10 @@ export function diagramContextLine(sequence: ExerciseSequence): string {
 }
 
 /**
- * Consignes ajoutées à la ligne de contexte de l'en-tête (ex. « Volant
- * continu · ↻ En boucle · En retard »), dans l'ordre du référentiel. Rendues
- * à part par SchemaHeader pour passer en bloc sur une seconde ligne quand
- * elles ne tiennent pas ; vide sans consigne.
+ * Consignes affichées en puces en tête de la carte du terrain (vue plein
+ * écran et PNG), au-dessus de la légende du camp du haut, dans l'ordre du
+ * référentiel ; vide sans consigne. (Avant le 02/12 : dans la ligne de
+ * contexte de l'en-tête, peu lisible avec 3-4 consignes.)
  */
 export function diagramContextCues(sequence: ExerciseSequence): string[] {
   return cueLabels(sequence.cues);

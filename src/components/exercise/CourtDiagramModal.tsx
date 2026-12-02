@@ -16,6 +16,7 @@ import { courtDiagramAspect } from "@/src/components/exercise/CourtDiagram";
 import { SchemaPngExporter, SchemaPngExporterHandle } from "@/src/components/exercise/SchemaPngExporter";
 import {
   CARD_HORIZONTAL_RESERVE,
+  CARD_GAP,
   CARD_VERTICAL_RESERVE,
   SchemaCourtCard,
   SchemaHeader,
@@ -52,13 +53,17 @@ export function CourtDiagramModal({ visible, exerciseName, sequence, playersCoun
   // qui faisait passer l'en-tête sous l'encoche / la caméra frontale.
   const insets = useSafeAreaInsets();
   const [cardSize, setCardSize] = useState<{ width: number; height: number } | null>(null);
+  // Hauteur de la rangée des consignes dans la carte : le terrain se réduit
+  // d'autant (retour de test du 02/12, consignes déplacées au-dessus du terrain).
+  const [cuesHeight, setCuesHeight] = useState(0);
+  const hasCues = (sequence.cues?.length ?? 0) > 0;
   const exporterRef = useRef<SchemaPngExporterHandle | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
   const courtWidth = cardSize
     ? fitCourtWidth({
         availableWidth: cardSize.width - CARD_HORIZONTAL_RESERVE,
-        availableHeight: cardSize.height - CARD_VERTICAL_RESERVE,
+        availableHeight: cardSize.height - CARD_VERTICAL_RESERVE - (hasCues ? cuesHeight + CARD_GAP : 0),
         aspect: courtDiagramAspect("portrait"),
       })
     : 0;
@@ -111,6 +116,7 @@ export function CourtDiagramModal({ visible, exerciseName, sequence, playersCoun
             playersCount={playersCount}
             courtWidth={courtWidth}
             style={styles.card}
+            onCuesHeight={(h) => setCuesHeight((prev) => (Math.abs(prev - h) < 0.5 ? prev : h))}
             onLayout={(size) =>
               setCardSize((prev) =>
                 prev && prev.width === size.width && prev.height === size.height ? prev : size,
