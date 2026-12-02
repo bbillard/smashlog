@@ -269,8 +269,11 @@ export default function ExercisesScreen() {
           hitSlop={8}
         >
           {/* Icône seule (libellé d'accessibilité « Importer des exercices ») :
-              avec le texte « Importer », le titre passait sur deux lignes. */}
-          <Ionicons name="download-outline" size={17} color={theme.text} />
+              avec le texte « Importer », le titre passait sur deux lignes.
+              Dossier ouvert (« ouvrir un fichier ») plutôt que flèche dans une
+              boîte, qui évoque un téléchargement ; la flèche inversée serait
+              l'icône Partager d'iOS (retour de test du 02/12). */}
+          <Ionicons name="folder-open-outline" size={18} color={theme.text} />
         </Pressable>
         <Pressable
           onPress={() => router.push("/exercise/new")}

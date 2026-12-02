@@ -271,8 +271,10 @@ export default function ExerciseDetailScreen() {
               accessibilityLabel="Partager l'exercice"
               style={styles.headerShare}
             >
-              <Ionicons color={theme.primary} name="share-outline" size={18} />
-              <Text style={[styles.headerShareText, { color: theme.primary }]}>Partager</Text>
+              {/* Icône seule : avec le texte, iOS décalait le contenu dans la
+                  pastille d'en-tête (retour de test du 02/12). Le libellé
+                  d'accessibilité reste « Partager l'exercice ». */}
+              <Ionicons color={theme.primary} name="share-outline" size={20} />
             </Pressable>
           ),
         }}
@@ -469,20 +471,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: fonts.bodyRegular,
   },
-  // Marges symétriques + contenu centré : avec une marge à gauche seulement,
-  // icône et texte étaient décalés vers la droite dans la pastille d'en-tête
-  // d'iOS (retour de test du 02/12).
   headerShare: {
+    minWidth: 44,
     minHeight: 44,
-    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
-    paddingHorizontal: 4,
-  },
-  headerShareText: {
-    fontSize: 13,
-    fontFamily: fonts.bodySemiBold,
   },
   summaryHeader: {
     flexDirection: "row",
