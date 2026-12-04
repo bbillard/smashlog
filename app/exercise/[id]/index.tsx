@@ -471,9 +471,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: fonts.bodyRegular,
   },
+  // Pas de taille minimale : iOS dimensionne lui-même la pastille d'en-tête ;
+  // un minHeight de 44 px dépassait sa hauteur et décalait l'icône vers le
+  // bas / la droite (retour de test du 04/12). Zone tactile ≥ 44 px assurée
+  // par le hitSlop du Pressable (12 px de chaque côté).
   headerShare: {
-    minWidth: 44,
-    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
   },
