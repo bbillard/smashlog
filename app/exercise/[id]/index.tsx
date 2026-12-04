@@ -13,13 +13,13 @@ import {
   View,
 } from "react-native";
 
+import { ActionBar } from "@/src/components/ActionBar";
 import { CourtDiagramCard } from "@/src/components/exercise/CourtDiagramCard";
 import { ExerciseShareSheet } from "@/src/components/exercise/ExerciseShareSheet";
 import { FixedPostDetails } from "@/src/components/exercise/FixedPostDetails";
 import { SchemaPngExporter, SchemaPngExporterHandle } from "@/src/components/exercise/SchemaPngExporter";
 import { SequenceTimeline } from "@/src/components/exercise/SequenceTimeline";
 import { LoadingView } from "@/src/components/LoadingView";
-import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { Screen } from "@/src/components/Screen";
 import { SectionCard } from "@/src/components/SectionCard";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
@@ -243,17 +243,6 @@ export default function ExerciseDetailScreen() {
     !!exercise.variantEasier?.trim() || !!exercise.variantHarder?.trim();
   const hasPhotos = exercise.photos && exercise.photos.length > 0;
   const hasSource = !!exercise.source?.trim();
-  const footer = (
-    <View style={styles.footerButtons}>
-      <PrimaryButton label="Modifier l'exercice" onPress={handleEdit} tone="secondary" />
-      <PrimaryButton
-        label={isDeleting ? "Suppression..." : "Supprimer l'exercice"}
-        onPress={handleDelete}
-        tone="danger"
-        disabled={isDeleting}
-      />
-    </View>
-  );
 
   return (
     <>
@@ -275,7 +264,7 @@ export default function ExerciseDetailScreen() {
           ),
         }}
       />
-      <Screen scrollable footer={footer} nativeHeader>
+      <Screen scrollable nativeHeader>
         <SectionCard>
           <View style={styles.summaryHeader}>
             <View style={styles.summaryHeading}>
@@ -283,24 +272,6 @@ export default function ExerciseDetailScreen() {
               <Text style={[styles.exerciseMeta, { color: theme.secondaryText }]}>
                 {exercise.labels.join(" · ")}
               </Text>
-            </View>
-            {/* Actions de la carte. « Partager » était dans l'en-tête natif :
-                iOS 26 l'enfermait dans une pastille « verre » où l'icône restait
-                décentrée, sans réglage pour la retirer (retour du 04/12). */}
-            <View style={styles.summaryActions}>
-              <Pressable onPress={handleEdit} accessibilityRole="button" hitSlop={8}>
-                <Text style={[styles.editLink, { color: theme.primary }]}>Modifier</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setShareSheetVisible(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Partager l'exercice"
-                hitSlop={8}
-                style={styles.shareLink}
-              >
-                <Ionicons color={theme.primary} name="share-outline" size={15} />
-                <Text style={[styles.editLink, { color: theme.primary }]}>Partager</Text>
-              </Pressable>
             </View>
           </View>
           <View style={styles.summaryChips}>
@@ -320,6 +291,27 @@ export default function ExerciseDetailScreen() {
             ) : null}
           </View>
         </SectionCard>
+
+        {/* Actions de la fiche réunies sous le titre (variante A, retour du
+            04/12) : plus de lien « Modifier » dans la carte ni de gros boutons
+            en pied de page. « Partager » ouvre le même choix qu'avant
+            (fichier exercice / image du schéma) ; la suppression garde sa
+            confirmation. */}
+        <ActionBar
+          actions={[
+            { key: "edit", label: "Modifier", icon: "create-outline", tone: "primary", onPress: handleEdit, accessibilityLabel: "Modifier l'exercice" },
+            { key: "share", label: "Partager", icon: "share-outline", onPress: () => setShareSheetVisible(true), accessibilityLabel: "Partager l'exercice" },
+            {
+              key: "delete",
+              label: isDeleting ? "Suppression…" : "Supprimer",
+              icon: "trash-outline",
+              tone: "danger",
+              onPress: handleDelete,
+              disabled: isDeleting,
+              accessibilityLabel: "Supprimer l'exercice",
+            },
+          ]}
+        />
 
         {sequence ? (
           <CourtDiagramCard
@@ -486,15 +478,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: fonts.bodyRegular,
   },
-  summaryActions: {
-    alignItems: "flex-end",
-    gap: 12,
-  },
-  shareLink: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
   summaryHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -505,10 +488,11 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 4,
   },
+  // Syne Bold (retour de test du 04/12) : plus lisible qu'ExtraBold pour un nom long.
   exerciseName: {
     fontSize: 20,
     lineHeight: 24,
-    fontFamily: fonts.displayExtraBold,
+    fontFamily: fonts.displayBold,
   },
   exerciseMeta: {
     fontSize: 14,
@@ -577,13 +561,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyRegular,
     flex: 1,
     lineHeight: 24,
-  },
-  footerButtons: {
-    gap: 12,
-  },
-  editLink: {
-    fontSize: 14,
-    fontFamily: fonts.bodySemiBold,
   },
   // Lightbox
   lightboxOverlay: {
