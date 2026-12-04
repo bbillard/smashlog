@@ -91,8 +91,16 @@ function ExerciseCard({ exercise, onPress }: { exercise: Exercise; onPress: () =
         ) : null}
 
         <View style={styles.cardMeta}>
+          {/* Icône Ionicons plutôt qu'un emoji 👤/👥 : la police de l'app n'a
+              pas ces caractères, iOS affichait un carré « ? » (retour du 04/12). */}
+          <Ionicons
+            name={exercise.playersCount === 1 ? "person-outline" : "people-outline"}
+            size={13}
+            color={theme.secondaryText}
+            style={styles.cardMetaIcon}
+          />
           <Text style={[styles.cardMetaText, { color: theme.secondaryText }]}>
-            {exercise.playersCount === 1 ? "👤" : "👥"} {playersLabel(exercise.playersCount)}
+            {playersLabel(exercise.playersCount)}
             {exercise.orientation ? ` · ${exercise.orientation.charAt(0).toUpperCase() + exercise.orientation.slice(1)}` : ""}
           </Text>
           {exercise.level ? (
@@ -610,6 +618,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+  },
+  cardMetaIcon: {
+    marginRight: -4,
   },
   cardMetaText: {
     fontSize: 11,

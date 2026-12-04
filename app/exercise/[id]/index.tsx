@@ -44,9 +44,9 @@ const ORIENTATION_LABELS: Record<NonNullable<Exercise["orientation"]>, string> =
 };
 
 function playersLabel(count: number) {
-  if (count === 1) return "👤 Solo";
-  if (count === 2) return "👥 Duo";
-  return `👥 ${count} joueurs`;
+  if (count === 1) return "Solo";
+  if (count === 2) return "Duo";
+  return `${count} joueurs`;
 }
 
 /**
@@ -86,9 +86,15 @@ function LabelChip({ label }: { label: string }) {
 function MetaChip({
   label,
   variant = "neutral",
+  icon,
 }: {
   label: string;
   variant?: "neutral" | "accent" | "cyan" | "gold";
+  /**
+   * Icône Ionicons avant le libellé. (Plus d'emoji 👤/👥 dans le texte : la
+   * police de l'app n'a pas ces caractères, iOS affichait un carré « ? ».)
+   */
+  icon?: keyof typeof Ionicons.glyphMap;
 }) {
   const { theme } = useAppTheme();
   const colors = {
@@ -100,6 +106,7 @@ function MetaChip({
 
   return (
     <View style={[chipStyles.chip, { backgroundColor: colors.bg }]}>
+      {icon ? <Ionicons name={icon} size={12} color={colors.text} /> : null}
       <Text style={[chipStyles.text, { color: colors.text }]}>{label}</Text>
     </View>
   );
@@ -107,6 +114,9 @@ function MetaChip({
 
 const chipStyles = StyleSheet.create({
   chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 7,
@@ -299,7 +309,11 @@ export default function ExerciseDetailScreen() {
             {exercise.level !== undefined ? (
               <MetaChip label={LEVEL_LABELS[exercise.level]} variant="accent" />
             ) : null}
-            <MetaChip label={playersLabel(exercise.playersCount)} variant="cyan" />
+            <MetaChip
+              label={playersLabel(exercise.playersCount)}
+              variant="cyan"
+              icon={exercise.playersCount === 1 ? "person-outline" : "people-outline"}
+            />
             {exercise.orientation !== undefined ? (
               <MetaChip label={ORIENTATION_LABELS[exercise.orientation]} variant="gold" />
             ) : null}
