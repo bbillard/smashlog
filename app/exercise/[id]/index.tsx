@@ -273,20 +273,6 @@ export default function ExerciseDetailScreen() {
               </Text>
             </Pressable>
           ),
-          headerRight: () => (
-            <Pressable
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              onPress={() => setShareSheetVisible(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Partager l'exercice"
-              style={styles.headerShare}
-            >
-              {/* Icône seule : avec le texte, iOS décalait le contenu dans la
-                  pastille d'en-tête (retour de test du 02/12). Le libellé
-                  d'accessibilité reste « Partager l'exercice ». */}
-              <Ionicons color={theme.primary} name="share-outline" size={20} />
-            </Pressable>
-          ),
         }}
       />
       <Screen scrollable footer={footer} nativeHeader>
@@ -298,9 +284,24 @@ export default function ExerciseDetailScreen() {
                 {exercise.labels.join(" · ")}
               </Text>
             </View>
-            <Pressable onPress={handleEdit}>
-              <Text style={[styles.editLink, { color: theme.primary }]}>Modifier</Text>
-            </Pressable>
+            {/* Actions de la carte. « Partager » était dans l'en-tête natif :
+                iOS 26 l'enfermait dans une pastille « verre » où l'icône restait
+                décentrée, sans réglage pour la retirer (retour du 04/12). */}
+            <View style={styles.summaryActions}>
+              <Pressable onPress={handleEdit} accessibilityRole="button" hitSlop={8}>
+                <Text style={[styles.editLink, { color: theme.primary }]}>Modifier</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setShareSheetVisible(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Partager l'exercice"
+                hitSlop={8}
+                style={styles.shareLink}
+              >
+                <Ionicons color={theme.primary} name="share-outline" size={15} />
+                <Text style={[styles.editLink, { color: theme.primary }]}>Partager</Text>
+              </Pressable>
+            </View>
           </View>
           <View style={styles.summaryChips}>
             {exercise.durationMinutes !== undefined ? (
@@ -485,13 +486,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontFamily: fonts.bodyRegular,
   },
-  // Pas de taille minimale : iOS dimensionne lui-même la pastille d'en-tête ;
-  // un minHeight de 44 px dépassait sa hauteur et décalait l'icône vers le
-  // bas / la droite (retour de test du 04/12). Zone tactile ≥ 44 px assurée
-  // par le hitSlop du Pressable (12 px de chaque côté).
-  headerShare: {
+  summaryActions: {
+    alignItems: "flex-end",
+    gap: 12,
+  },
+  shareLink: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: 4,
   },
   summaryHeader: {
     flexDirection: "row",
