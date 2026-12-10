@@ -31,19 +31,30 @@ export interface ShotDefinition {
 
 const ALL_ZONES: readonly CourtZone[] = ["avant", "milieu", "fond"];
 
+/*
+ * L'ordre de ce tableau est l'ordre d'affichage des grilles de coups (3 par
+ * ligne) : séquence de coups, frappes du multivolant, coups attendus du poste
+ * fixe. Choix produit du 28/11 : services + « Au choix » en tête, puis jeu à
+ * l'avant, coups du fond, et Slice / Block / Rush. Les règles de grisage ne
+ * dépendent pas de cet ordre.
+ *
+ * Zones de départ : Smash et Slice depuis le fond uniquement (choix produit du
+ * 29/11) — depuis le milieu, le smash pouvait s'enchaîner sur un smash (qui
+ * arrive au milieu). L'amorti reste jouable depuis le milieu (amorti sur un drive).
+ */
 export const SHOTS: readonly ShotDefinition[] = [
   { id: "service_court", label: "Service court", startZones: ["avant"], arrivalZones: ["avant"], isService: true },
   { id: "service_long", label: "Service long", startZones: ["avant"], arrivalZones: ["fond"], isService: true },
-  { id: "lob", label: "Lob", startZones: ["avant", "milieu"], arrivalZones: ["fond"], isService: false },
+  { id: "au_choix", label: "Au choix", startZones: ALL_ZONES, arrivalZones: ALL_ZONES, isService: false },
   { id: "contre_amorti", label: "Contre-amorti", startZones: ["avant"], arrivalZones: ["avant"], isService: false },
   { id: "drive", label: "Drive", startZones: ["avant", "milieu", "fond"], arrivalZones: ["milieu"], isService: false },
-  { id: "degagement", label: "Dégagement", startZones: ["fond"], arrivalZones: ["fond"], isService: false },
+  { id: "lob", label: "Lob", startZones: ["avant", "milieu"], arrivalZones: ["fond"], isService: false },
   { id: "amorti", label: "Amorti", startZones: ["fond", "milieu"], arrivalZones: ["avant"], isService: false },
-  { id: "slice", label: "Slice", startZones: ["fond", "milieu"], arrivalZones: ["avant"], isService: false },
-  { id: "smash", label: "Smash", startZones: ["fond", "milieu"], arrivalZones: ["milieu"], isService: false },
-  { id: "rush", label: "Rush", startZones: ["avant"], arrivalZones: ["milieu"], isService: false },
+  { id: "smash", label: "Smash", startZones: ["fond"], arrivalZones: ["milieu"], isService: false },
+  { id: "degagement", label: "Dégagement", startZones: ["fond"], arrivalZones: ["fond"], isService: false },
+  { id: "slice", label: "Slice", startZones: ["fond"], arrivalZones: ["avant"], isService: false },
   { id: "block", label: "Block", startZones: ["avant", "milieu"], arrivalZones: ["avant", "milieu"], isService: false },
-  { id: "au_choix", label: "Au choix", startZones: ALL_ZONES, arrivalZones: ALL_ZONES, isService: false },
+  { id: "rush", label: "Rush", startZones: ["avant"], arrivalZones: ["milieu"], isService: false },
 ];
 
 export const SHOTS_BY_ID: Record<ShotId, ShotDefinition> = Object.fromEntries(
@@ -60,14 +71,17 @@ export const SHOT_DIRECTION_LABELS: Record<ShotDirection, string> = {
 };
 
 /**
- * Les trois boutons de direction du panneau de saisie, toujours à la même
- * place : frappeur sur un côté → Droit / Croisé / Centre ; frappeur au
- * centre → les mêmes boutons affichent Gauche / Centre / Droite.
+ * Les trois boutons de direction des panneaux de saisie (séquence de coups,
+ * frappes du multivolant), toujours à la même place : frappeur sur un côté →
+ * Croisé / Centre / Droit ; frappeur au centre → les mêmes boutons affichent
+ * Gauche / Centre / Droite.
+ * Choix produit du 28/11 : « Centre » toujours au milieu, et « Droit » sur le
+ * bouton de droite comme « Droite », pour ne pas confondre les deux libellés.
  */
 export const DIRECTION_SLOTS: readonly { side: ShotDirection; center: ShotDirection }[] = [
-  { side: "droit", center: "gauche" },
-  { side: "croise", center: "centre" },
-  { side: "centre", center: "droite" },
+  { side: "croise", center: "gauche" },
+  { side: "centre", center: "centre" },
+  { side: "droit", center: "droite" },
 ];
 
 export const COURT_ZONE_LABELS: Record<CourtZone, string> = {

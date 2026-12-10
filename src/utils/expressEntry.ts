@@ -2,9 +2,12 @@ import {
   ExerciseSequence,
   FixedPostMultishuttle,
   SequenceDistribution,
+  SequencePlayer,
   ShotSequence,
 } from "@/src/types/index";
+import { cuesSentence, normalizeCues } from "@/src/utils/exerciseCues";
 import {
+  SEQUENCE_PLAYERS,
   createEmptySequence,
   endingLabel,
   generateSequenceText,
@@ -13,6 +16,7 @@ import {
   normalizeSteps,
   parseShotSequence,
   sequenceSummary,
+  validateSequence,
 } from "@/src/utils/exerciseSequence";
 import {
   FixedPostContinuousDraft,
@@ -57,6 +61,20 @@ export function createEmptyDraft(
 }
 
 /**
+ * Brouillon vide du nouveau mode, consignes conservées : elles ne dépendent
+ * pas du mode (ticket « Saisie express — consignes de l'exercice »).
+ */
+export function switchDraft(
+  draft: ExpressDraft,
+  distribution: SequenceDistribution,
+  kind: ExpressKind,
+  playersCount: number,
+): ExpressDraft {
+  const next = createEmptyDraft(distribution, kind, playersCount);
+  return draft.cues && draft.cues.length > 0 ? { ...next, cues: draft.cues } : next;
+}
+
+/**
  * Brouillon de départ à l'ouverture de la modale. En multivolant, les
  * distributeurs sont recalculés (« les autres joueurs ») : le nombre de
  * joueurs a pu changer dans le formulaire depuis la dernière saisie.
@@ -69,7 +87,10 @@ export function draftFromSequence(sequence: ExerciseSequence | undefined, player
   return sequence;
 }
 
-/** Des données ont-elles été saisies (confirmation avant de les effacer) ? */
+/**
+ * Des données ont-elles été saisies (confirmation avant de les effacer) ?
+ * Les consignes ne comptent pas : elles sont conservées au changement de mode.
+ */
 export function hasExpressData(draft: ExpressDraft): boolean {
   if (draft.kind === "sequence") return draft.steps.length > 0;
   if (draft.distribution === "multivolant") return draft.strikes.length > 0;
@@ -85,13 +106,34 @@ export function isExpressDraftValid(draft: ExpressDraft, playersCount: number): 
 /** Brouillon validé → donnée persistée (null si incomplet). */
 export function finalizeExpressDraft(draft: ExpressDraft, playersCount: number): ExerciseSequence | null {
   if (!isExpressDraftValid(draft, playersCount)) return null;
+  const finalized = finalizeModeDraft(draft, playersCount);
+  if (!finalized) return null;
+  // Consignes dans l'ordre du référentiel ; clé omise s'il n'y en a aucune.
+  const { cues: _cues, ...rest } = finalized;
+  const cues = normalizeCues(draft.cues);
+  return (cues ? { ...rest, cues } : rest) as ExerciseSequence;
+}
+
+function finalizeModeDraft(draft: ExpressDraft, playersCount: number): ExerciseSequence | null {
   if (draft.kind === "sequence") return { ...draft, steps: normalizeSteps(draft.steps) };
   if (draft.distribution === "multivolant") return draft;
   return finalizeFixedPostContinuous(draft, playersCount);
 }
 
-/** Texte ajouté à la description (aperçu de la modale, pré-remplissage). */
+/**
+ * Texte ajouté à la description (aperçu de la modale, pré-remplissage) :
+ * texte du mode, puis la ligne « Consignes : … » si au moins une consigne est
+ * cochée. Cette ligne fait partie de `generatedText` : elle suit les mêmes
+ * règles d'ajout / remplacement (applyGeneratedText). Sans texte de mode
+ * (rien de saisi), pas de ligne de consignes seule.
+ */
 export function generateExpressText(sequence: ExpressDraft, playersCount: number): string {
+  const body = generateModeText(sequence, playersCount);
+  const cues = cuesSentence(sequence.cues);
+  return body && cues ? `${body}\n${cues}` : body;
+}
+
+function generateModeText(sequence: ExpressDraft, playersCount: number): string {
   if (sequence.kind === "sequence") return generateSequenceText(sequence);
   if (sequence.distribution === "multivolant") return generateMultishuttleText(sequence);
   return generateFixedPostContinuousText(sequence, playersCount);
@@ -128,7 +170,9 @@ export function sequenceConflict(
   playersCount: number,
 ): { title: string; body: string } | null {
   const playersText = `${playersCount} joueur${playersCount > 1 ? "s" : ""}`;
-  const missing = missingPlayers(sequence, playersCount);
+  // Séquence de coups : joueurs absents tirés de la validation unique
+  // (erreurs unknown_player) ; poste fixe : postes, distributeurs, travailleur.
+  const missing = sequence.kind === "sequence" ? unknownPlayers(sequence, playersCount) : missingPlayers(sequence, playersCount);
   if (missing.length > 0) {
     return {
       title: `La séquence utilise le joueur ${missing.join(", ")}`,
@@ -146,6 +190,17 @@ export function sequenceConflict(
     };
   }
   return null;
+}
+
+/** Joueurs des erreurs unknown_player de validateSequence, dans l'ordre A–D. */
+function unknownPlayers(sequence: ShotSequence, playersCount: number): SequencePlayer[] {
+  const unknownIds = new Set(
+    validateSequence(sequence, playersCount)
+      .filter((e) => e.code === "unknown_player")
+      .map((e) => e.stepId),
+  );
+  const used = new Set(sequence.steps.filter((s) => unknownIds.has(s.id)).map((s) => s.player));
+  return SEQUENCE_PLAYERS.filter((p) => used.has(p));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

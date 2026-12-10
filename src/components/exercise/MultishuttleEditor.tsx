@@ -161,10 +161,16 @@ export function MultishuttleEditor({ frame, value: draft, onChange, playersCount
               accessibilityLabel={`Modifier la frappe ${index + 1}`}
               style={[styles.strikeRow, { backgroundColor: theme.surface, borderColor: invalid ? theme.danger : theme.border }]}
             >
+              {/* Ordre aléatoire : simple puce à la couleur du joueur (la pastille
+                  flèche n'apportait rien et prenait de la place — retour du 29/11). */}
               {ordered ? (
                 <ShotNumberBadge kind="shot" number={index + 1} player={draft.worker} size={26} />
               ) : (
-                <ShotNumberBadge kind="send" player={draft.worker} size={26} />
+                <View
+                  style={[styles.bullet, { backgroundColor: SEQUENCE_PLAYER_COLORS[draft.worker] }]}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                />
               )}
               <View style={styles.flex}>
                 <Text style={[styles.strikeShot, { color: theme.text }]} numberOfLines={1}>
@@ -195,9 +201,18 @@ export function MultishuttleEditor({ frame, value: draft, onChange, playersCount
                     <Ionicons name="chevron-down" size={18} color={theme.secondaryText} />
                   </Pressable>
                 </View>
-              ) : (
-                <View style={styles.moveSpacer} />
-              )}
+              ) : null}
+              {/* Suppression directe depuis la liste, comme pour les coups de la
+                  séquence (retour de test du 29/11). */}
+              <Pressable
+                onPress={() => handleDelete(index)}
+                accessibilityRole="button"
+                accessibilityLabel={`Supprimer la frappe ${index + 1}`}
+                hitSlop={4}
+                style={styles.deleteButton}
+              >
+                <Ionicons name="trash-outline" size={17} color={theme.secondaryText} />
+              </Pressable>
             </Pressable>
           );
         })}
@@ -271,6 +286,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  bullet: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginHorizontal: 4,
+  },
   strikeRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -293,8 +314,11 @@ const styles = StyleSheet.create({
   moveButtons: {
     flexDirection: "row",
   },
-  moveSpacer: {
-    width: 8,
+  deleteButton: {
+    width: 36,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
   },
   moveButton: {
     width: 36,

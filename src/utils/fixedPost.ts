@@ -6,6 +6,7 @@ import {
   FixedPost,
   FixedPostContinuous,
   FixedPostMultishuttle,
+  FixedPostTarget,
   MultishuttleStrike,
   OrderedSend,
   SequenceEnding,
@@ -13,6 +14,7 @@ import {
   ShotDirection,
   ShotId,
 } from "@/src/types/index";
+import { areCuesValid, parseCues } from "@/src/utils/exerciseCues";
 import {
   SEQUENCE_PLAYERS,
   directionLabel,
@@ -58,12 +60,6 @@ const SIDE_WORDS: Record<CourtSide, string> = {
   droite: "droit",
 };
 
-const SIDE_INITIALS: Record<CourtSide, string> = {
-  gauche: "G",
-  centre: "C",
-  droite: "D",
-};
-
 const DEPTH_WITH_ARTICLE: Record<CourtZone, { de: string; a: string }> = {
   avant: { de: "l'avant", a: "à l'avant" },
   milieu: { de: "le milieu", a: "au milieu" },
@@ -81,11 +77,6 @@ export function sameSpot(a: CourtSpot | undefined, b: CourtSpot | undefined): bo
 /** Libellé de liste : « Fond gauche », « Avant centre », « Milieu droit ». */
 export function spotLabel(spot: CourtSpot): string {
   return `${COURT_ZONE_LABELS[spot.depth]} ${SIDE_WORDS[spot.side]}`;
-}
-
-/** Libellé de case du mini demi-terrain : « Avant G ». */
-export function spotShortLabel(spot: CourtSpot): string {
-  return `${COURT_ZONE_LABELS[spot.depth]} ${SIDE_INITIALS[spot.side]}`;
 }
 
 /** En minuscules dans une phrase : « fond gauche ». */
@@ -115,6 +106,11 @@ export function compareSpots(a: CourtSpot, b: CourtSpot): number {
 
 export function sortSpots(spots: readonly CourtSpot[]): CourtSpot[] {
   return [...spots].sort(compareSpots);
+}
+
+/** Zones d'envoi dans l'ordre canonique (cf. compareSpots), coups attendus conservés. */
+export function sortTargets(targets: readonly FixedPostTarget[]): FixedPostTarget[] {
+  return [...targets].sort((a, b) => compareSpots(a.zone, b.zone));
 }
 
 // ─── Volant continu + poste fixe ─────────────────────────────────────────────
@@ -246,14 +242,16 @@ export function toggleFixedPostTarget(
 ): FixedPostContinuousDraft {
   const post = draft.fixedPosts[index];
   if (!post) return draft;
-  const selected = post.targets.some((t) => sameSpot(t, target));
-  const withTargets = (targets: CourtSpot[]) =>
-    draft.fixedPosts.map((p, i) => (i === index ? { ...p, targets: sortSpots(targets) } : p));
+  const selected = post.targets.some((t) => sameSpot(t.zone, target));
+  // Une zone retirée perd ses coups attendus ; une zone ajoutée n'en a pas.
+  const withoutTarget = () => post.targets.filter((t) => !sameSpot(t.zone, target));
+  const withTargets = (targets: FixedPostTarget[]) =>
+    draft.fixedPosts.map((p, i) => (i === index ? { ...p, targets: sortTargets(targets) } : p));
 
   if (draft.order !== "ordre") {
     return {
       ...draft,
-      fixedPosts: withTargets(selected ? post.targets.filter((t) => !sameSpot(t, target)) : [...post.targets, target]),
+      fixedPosts: withTargets(selected ? withoutTarget() : [...post.targets, { zone: target }]),
     };
   }
 
@@ -262,13 +260,13 @@ export function toggleFixedPostTarget(
   if (numbered) {
     return {
       ...draft,
-      fixedPosts: withTargets(post.targets.filter((t) => !sameSpot(t, target))),
+      fixedPosts: withTargets(withoutTarget()),
       orderedSends: sends.filter((s) => !(s.player === post.player && sameSpot(s.target, target))),
     };
   }
   return {
     ...draft,
-    fixedPosts: selected ? draft.fixedPosts : withTargets([...post.targets, target]),
+    fixedPosts: selected ? draft.fixedPosts : withTargets([...post.targets, { zone: target }]),
     orderedSends: [...sends, { player: post.player, target }],
   };
 }
@@ -288,7 +286,7 @@ export function setFixedPostOrder(
     return { ...rest, order };
   }
   const orderedSends: OrderedSend[] = draft.fixedPosts.flatMap((p) =>
-    p.targets.map((target) => ({ player: p.player, target })),
+    p.targets.map((t) => ({ player: p.player, target: t.zone })),
   );
   return { ...draft, order, orderedSends };
 }
@@ -306,7 +304,7 @@ export function setContinuousEnding(draft: FixedPostContinuousDraft, ending: Seq
 export function unnumberedTargetCount(draft: FixedPostContinuousDraft): number {
   if (draft.order !== "ordre") return 0;
   return draft.fixedPosts.reduce(
-    (count, p) => count + p.targets.filter((t) => sendNumber(draft, p.player, t) === undefined).length,
+    (count, p) => count + p.targets.filter((t) => sendNumber(draft, p.player, t.zone) === undefined).length,
     0,
   );
 }
@@ -321,6 +319,8 @@ export function isFixedPostContinuousValid(draft: FixedPostContinuousDraft, play
   const players = sequencePlayers(playersCount);
   const posts = draft.fixedPosts;
   if (posts.length === 0 || posts.length > maxFixedPosts(playersCount) || players.length < 2) return false;
+  // Consignes communes à tous les modes (cf. isSequenceValid).
+  if (!areCuesValid(draft.cues)) return false;
   const seenPlayers = new Set<SequencePlayer>();
   const seenZones = new Set<string>();
   for (const post of posts) {
@@ -330,13 +330,14 @@ export function isFixedPostContinuousValid(draft: FixedPostContinuousDraft, play
     seenZones.add(spotKey(post.zone));
     if (post.targets.length === 0) return false;
   }
+  if (findInvalidReturnShots(draft).length > 0) return false;
   if (draft.order === "ordre") {
     const sends = draft.orderedSends ?? [];
     const keys = sends.map((s) => `${s.player}:${spotKey(s.target)}`);
     if (new Set(keys).size !== keys.length) return false;
     const expected = posts.reduce((n, p) => n + p.targets.length, 0);
     if (sends.length !== expected) return false;
-    const valid = sends.every((s) => posts.some((p) => p.player === s.player && p.targets.some((t) => sameSpot(t, s.target))));
+    const valid = sends.every((s) => posts.some((p) => p.player === s.player && p.targets.some((t) => sameSpot(t.zone, s.target))));
     if (!valid) return false;
   }
   return continuousWorkers(posts, playersCount).length > 0;
@@ -351,7 +352,7 @@ export function finalizeFixedPostContinuous(
   // Postes rangés par joueur (A, B…) : texte, liste et légende dans un ordre stable.
   const fixedPosts = [...draft.fixedPosts]
     .sort((a, b) => a.player.localeCompare(b.player))
-    .map((p) => ({ player: p.player, zone: p.zone as CourtSpot, targets: sortSpots(p.targets) }));
+    .map((p) => ({ player: p.player, zone: p.zone as CourtSpot, targets: sortTargets(p.targets.map(normalizeTarget)) }));
   const { orderedSends, ...rest } = draft;
   return {
     ...rest,
@@ -363,7 +364,135 @@ export function finalizeFixedPostContinuous(
 /** Envois numérotés dans l'ordre, ou envois de chaque poste dans l'ordre d'affichage. */
 export function continuousSends(sequence: Pick<FixedPostContinuousDraft, "fixedPosts" | "order" | "orderedSends">): OrderedSend[] {
   if (sequence.order === "ordre" && sequence.orderedSends) return sequence.orderedSends;
-  return sequence.fixedPosts.flatMap((p) => p.targets.map((target) => ({ player: p.player, target })));
+  return sequence.fixedPosts.flatMap((p) => p.targets.map((t) => ({ player: p.player, target: t.zone })));
+}
+
+/** Zone d'envoi `zone` du poste tenu par `player` (pour retrouver ses coups attendus). */
+export function findTarget(
+  sequence: Pick<FixedPostContinuousDraft, "fixedPosts">,
+  player: SequencePlayer,
+  zone: CourtSpot,
+): FixedPostTarget | undefined {
+  return sequence.fixedPosts.find((p) => p.player === player)?.targets.find((t) => sameSpot(t.zone, zone));
+}
+
+// ─── Coups attendus du joueur qui travaille (volant continu) ─────────────────
+//
+// Ticket « Poste fixe (volant continu) — coups attendus du joueur qui
+// travaille par zone d'envoi ». Liste optionnelle par zone d'envoi ; absente
+// ou vide = « Au choix ». Pas de direction : le retour vise toujours le poste.
+
+/**
+ * Coup proposable comme coup attendu depuis la zone d'envoi : même règle que
+ * les frappes du multivolant (profondeur de départ du référentiel, services
+ * toujours grisés, « Au choix » jamais). On ne grise PAS selon l'arrivée :
+ * le retour vise toujours le poste fixe.
+ */
+export function isReturnShotAvailable(shot: ShotId, zone: CourtSpot): boolean {
+  return isStrikeShotAvailable(shot, zone);
+}
+
+/**
+ * Toucher d'un coup dans le panneau « Coups attendus » (sélection multiple) :
+ * re-toucher un coup le retire ; « Au choix » est exclusif (il désélectionne
+ * les autres coups, et inversement). L'ordre de sélection est conservé.
+ */
+export function toggleReturnShot(current: readonly ShotId[], shot: ShotId): ShotId[] {
+  if (current.includes(shot)) return current.filter((s) => s !== shot);
+  if (shot === "au_choix") return ["au_choix"];
+  return [...current.filter((s) => s !== "au_choix"), shot];
+}
+
+/**
+ * Forme persistée d'une zone d'envoi : liste vide ou « Au choix » seul →
+ * pas de clé returnShots (une seule représentation de « Au choix »).
+ */
+export function normalizeTarget(target: FixedPostTarget): FixedPostTarget {
+  const shots = target.returnShots ?? [];
+  if (shots.length === 0 || (shots.length === 1 && shots[0] === "au_choix")) return { zone: target.zone };
+  return { zone: target.zone, returnShots: [...shots] };
+}
+
+/** Coups attendus « réels » (sans « Au choix ») : vide = au choix. */
+export function expectedShots(target: FixedPostTarget): ShotId[] {
+  return (target.returnShots ?? []).filter((s) => s !== "au_choix");
+}
+
+/** Enregistre les coups attendus de la zone `zone` du poste n°`postIndex`. */
+export function setTargetReturnShots(
+  draft: FixedPostContinuousDraft,
+  postIndex: number,
+  zone: CourtSpot,
+  shots: readonly ShotId[],
+): FixedPostContinuousDraft {
+  const post = draft.fixedPosts[postIndex];
+  if (!post || !post.targets.some((t) => sameSpot(t.zone, zone))) return draft;
+  return {
+    ...draft,
+    fixedPosts: draft.fixedPosts.map((p, i) =>
+      i === postIndex
+        ? { ...p, targets: p.targets.map((t) => (sameSpot(t.zone, zone) ? normalizeTarget({ zone, returnShots: [...shots] }) : t)) }
+        : p,
+    ),
+  };
+}
+
+export type ReturnShotErrorCode = "unknown_shot" | "service" | "unreachable_depth" | "au_choix_combined" | "duplicate";
+
+export interface ReturnShotError {
+  player: SequencePlayer;
+  zone: CourtSpot;
+  code: ReturnShotErrorCode;
+}
+
+/**
+ * Erreurs des coups attendus d'une zone : identifiant inconnu du référentiel,
+ * service, coup impossible depuis la profondeur de la zone, « Au choix »
+ * combiné avec d'autres coups, doublon. Une liste vide ou « Au choix » seul
+ * est valide.
+ */
+export function returnShotsErrors(shots: readonly string[] | undefined, zone: CourtSpot): ReturnShotErrorCode[] {
+  const list = shots ?? [];
+  const codes = new Set<ReturnShotErrorCode>();
+  if (new Set(list).size !== list.length) codes.add("duplicate");
+  if (list.includes("au_choix") && list.length > 1) codes.add("au_choix_combined");
+  for (const shot of list) {
+    const def = SHOTS_BY_ID[shot as ShotId];
+    if (!def) codes.add("unknown_shot");
+    else if (def.isService) codes.add("service");
+    else if (!isReturnShotAvailable(shot as ShotId, zone)) codes.add("unreachable_depth");
+  }
+  return [...codes];
+}
+
+/**
+ * Toutes les erreurs de coups attendus du brouillon, zone par zone. Utilisée
+ * par isFixedPostContinuousValid, donc par isExpressDraftValid : la modale
+ * (bouton « Valider », lignes à corriger) et l'import d'exercices
+ * (validateImportedSequence) appliquent les mêmes règles.
+ */
+export function findInvalidReturnShots(draft: Pick<FixedPostContinuousDraft, "fixedPosts">): ReturnShotError[] {
+  return draft.fixedPosts.flatMap((p) =>
+    p.targets.flatMap((t) => returnShotsErrors(t.returnShots, t.zone).map((code) => ({ player: p.player, zone: t.zone, code }))),
+  );
+}
+
+/** « smash ou dégagement », « smash, dégagement ou amorti » (texte généré). */
+export function returnShotsPhrase(shots: readonly ShotId[]): string {
+  const words = shots.map((s) => shotLabel(s).toLowerCase());
+  if (words.length <= 1) return words.join("");
+  return `${words.slice(0, -1).join(", ")} ou ${words[words.length - 1]}`;
+}
+
+/** « smash, dégagement » (liste sous le schéma, fiche). */
+export function returnShotsListText(shots: readonly ShotId[]): string {
+  return shots.map((s) => shotLabel(s).toLowerCase()).join(", ");
+}
+
+/** « fond gauche (smash ou dégagement) », ou « fond gauche » sans coups attendus. */
+export function targetPhrase(target: FixedPostTarget): string {
+  const shots = expectedShots(target);
+  return shots.length > 0 ? `${spotPhrase(target.zone)} (${returnShotsPhrase(shots)})` : spotPhrase(target.zone);
 }
 
 // ─── Multivolant ─────────────────────────────────────────────────────────────
@@ -425,7 +554,7 @@ export function isStrikeShotAvailable(shot: ShotId, from: CourtSpot | undefined)
   return def.startZones.includes(from.depth);
 }
 
-/** Libellés de direction : Droit / Croisé / Centre sur un côté, Gauche / Centre / Droite au centre. */
+/** Libellés de direction : Croisé / Centre / Droit sur un côté, Gauche / Centre / Droite au centre. */
 export function strikeDirectionContext(from: CourtSpot) {
   return sideContext(from.side);
 }
@@ -456,6 +585,8 @@ export function isMultishuttleValid(draft: FixedPostMultishuttle, playersCount: 
   if (draft.feeders.length === 0) return false;
   if (draft.feeders.some((f) => f === draft.worker || !players.includes(f))) return false;
   if (draft.strikes.length === 0) return false;
+  // Consignes communes à tous les modes (cf. isSequenceValid).
+  if (!areCuesValid(draft.cues)) return false;
   if (findInvalidStrikeIds(draft.strikes).length > 0) return false;
   return draft.shuttlesPerRound >= MIN_SHUTTLES_PER_ROUND && draft.shuttlesPerRound <= MAX_SHUTTLES_PER_ROUND;
 }
@@ -484,10 +615,13 @@ export function strikeFromText(strike: { from: CourtSpot }): string {
 }
 
 /**
- * Texte du volant continu + poste fixe, ex. :
- * « Poste fixe — B à l'avant centre envoie vers : fond gauche, fond droit (aléatoire). A travaille et renvoie toujours vers B. ↻ »
- * Plusieurs postes : « Postes fixes — A à l'avant gauche (fond droit) et B à l'avant droit (fond gauche), aléatoire. C travaille et renvoie vers le relanceur qui a envoyé le volant. ↻ »
- * Dans l'ordre : envois numérotés (« 1. A → fond droit, 2. B → fond gauche »).
+ * Texte du volant continu + poste fixe, coups attendus entre parenthèses
+ * après chaque zone (pas de parenthèses sans coups attendus), ex. :
+ * « Poste fixe — B à l'avant gauche envoie vers : fond gauche (smash ou dégagement), avant droit — envois aléatoires. A travaille et renvoie toujours vers B. ↻ »
+ * Plusieurs postes (deux-points et points-virgules pour ne pas imbriquer de
+ * parenthèses) : « Postes fixes — A à l'avant gauche : fond droit (smash) ; B à l'avant droit : fond gauche — envois aléatoires. C travaille et renvoie vers le relanceur qui a envoyé le volant. ↻ »
+ * Dans l'ordre : envois numérotés (« 1. fond droit (smash), 2. … » ;
+ * « 1. A → fond droit, 2. B → fond gauche » avec plusieurs postes).
  */
 export function generateFixedPostContinuousText(
   sequence: FixedPostContinuousDraft,
@@ -499,6 +633,7 @@ export function generateFixedPostContinuousText(
   const ordered = sequence.order === "ordre";
   const sends = continuousSends(sequence);
   const where = (p: FixedPostDraft) => `${p.player} ${spotLocative(p.zone as CourtSpot)}`;
+  const sendPhrase = (s: OrderedSend) => targetPhrase(findTarget(sequence, s.player, s.target) ?? { zone: s.target });
   const plural = workers.length > 1;
   const workersText = workers.length > 0 ? joinPlayers(workers) : "Le joueur";
   let body: string;
@@ -507,15 +642,15 @@ export function generateFixedPostContinuousText(
   if (posts.length === 1) {
     const post = posts[0];
     body = ordered
-      ? `Poste fixe — ${where(post)} envoie dans l'ordre : ${sends.map((s, i) => `${i + 1}. ${spotPhrase(s.target)}`).join(", ")}.`
-      : `Poste fixe — ${where(post)} envoie vers : ${post.targets.map(spotPhrase).join(", ")} (aléatoire).`;
+      ? `Poste fixe — ${where(post)} envoie dans l'ordre : ${sends.map((s, i) => `${i + 1}. ${sendPhrase(s)}`).join(", ")}.`
+      : `Poste fixe — ${where(post)} envoie vers : ${post.targets.map(targetPhrase).join(", ")} — envois aléatoires.`;
     back = `${workersText} ${plural ? "travaillent et renvoient" : "travaille et renvoie"} toujours vers ${post.player}.`;
   } else {
     body = ordered
       ? `Postes fixes — ${joinPlayers(posts.map(where))}, dans l'ordre : ${sends
-          .map((s, i) => `${i + 1}. ${s.player} → ${spotPhrase(s.target)}`)
+          .map((s, i) => `${i + 1}. ${s.player} → ${sendPhrase(s)}`)
           .join(", ")}.`
-      : `Postes fixes — ${joinPlayers(posts.map((p) => `${where(p)} (${p.targets.map(spotPhrase).join(", ")})`))}, aléatoire.`;
+      : `Postes fixes — ${posts.map((p) => `${where(p)} : ${p.targets.map(targetPhrase).join(", ")}`).join(" ; ")} — envois aléatoires.`;
     back = `${workersText} ${plural ? "travaillent et renvoient" : "travaille et renvoie"} vers le relanceur qui a envoyé le volant.`;
   }
   return `${body} ${back}${endingSuffix(sequence.ending)}`;
@@ -565,7 +700,10 @@ export function fixedPostSummary(sequence: FixedPostContinuousDraft | FixedPostM
     return isMultishuttleOrdered(sequence) ? base : `${base} · aléatoire`;
   }
   const posts = sequence.fixedPosts.length;
-  const zones = sequence.fixedPosts.reduce((count, p) => count + p.targets.length, 0);
+  // Zones distinctes : deux relanceurs qui envoient dans la même zone ne la
+  // comptent qu'une fois (retour de test du 29/11 : « 6 zones » pour 3 zones
+  // communes à A et B).
+  const zones = new Set(sequence.fixedPosts.flatMap((p) => p.targets.map((t) => spotKey(t.zone)))).size;
   return `Poste fixe · ${posts} relanceur${posts > 1 ? "s" : ""} · ${zones} zone${zones > 1 ? "s" : ""}`;
 }
 
@@ -593,6 +731,36 @@ function parseSpot(value: unknown): CourtSpot | undefined {
 }
 
 /**
+ * Relit une zone d'envoi d'un poste fixe. Seul endroit où l'ancien format est
+ * converti : avant le ticket « coups attendus par zone d'envoi », `targets`
+ * était un `CourtSpot[]` ; une zone nue ({ depth, side }) devient
+ * `{ zone }`, sans coups attendus. Comme parseExerciseSequence passe par ici,
+ * la conversion vaut pour AsyncStorage, les lignes Supabase et les fichiers
+ * importés, sans migration ni changement de la synchro (la forme nouvelle
+ * est réécrite à la prochaine sauvegarde).
+ *
+ * Coups attendus : on garde les identifiants connus du référentiel, même
+ * invalides pour la zone (service, profondeur, « Au choix » combiné), pour
+ * que findInvalidReturnShots les signale ; on ignore le reste (identifiant
+ * inconnu, valeur non textuelle) et les doublons.
+ *
+ * Compatibilité : une build antérieure à ce ticket ne sait pas lire la
+ * nouvelle forme `{ zone, returnShots }` et verrait l'exercice sans saisie
+ * express (risque limité aux appareils de bêta, rien n'est en production).
+ */
+export function parseFixedPostTarget(value: unknown): FixedPostTarget | undefined {
+  const legacy = parseSpot(value);
+  if (legacy) return { zone: legacy };
+  if (!isRecord(value)) return undefined;
+  const zone = parseSpot(value.zone);
+  if (!zone) return undefined;
+  const shots = Array.isArray(value.returnShots)
+    ? [...new Set(value.returnShots.filter((s): s is ShotId => typeof s === "string" && s in SHOTS_BY_ID))]
+    : [];
+  return shots.length > 0 ? { zone, returnShots: shots } : { zone };
+}
+
+/**
  * Relit un « poste_fixe » venu de l'extérieur (jsonb Supabase, AsyncStorage,
  * sauvegarde). Undefined si la forme est inutilisable : l'exercice reste
  * alors valide « sans saisie express ». Les incohérences légères (frappe
@@ -600,6 +768,9 @@ function parseSpot(value: unknown): CourtSpot | undefined {
  */
 export function parseFixedPostSequence(value: Record<string, unknown>): FixedPostContinuous | FixedPostMultishuttle | undefined {
   const generatedText = typeof value.generatedText === "string" ? value.generatedText : "";
+  // Consignes relues de façon tolérante : identifiants inconnus ignorés.
+  const cues = parseCues(value.cues);
+  const withCues = cues ? { cues } : {};
 
   if (value.distribution === "volant_continu") {
     if (!Array.isArray(value.fixedPosts) || value.fixedPosts.length === 0) return undefined;
@@ -608,9 +779,9 @@ export function parseFixedPostSequence(value: Record<string, unknown>): FixedPos
       if (!isRecord(raw) || !Array.isArray(raw.targets)) return undefined;
       const player = parsePlayer(raw.player);
       const zone = parseSpot(raw.zone);
-      const targets = raw.targets.map(parseSpot);
+      const targets = raw.targets.map(parseFixedPostTarget);
       if (!player || !zone || targets.some((t) => !t) || targets.length === 0) return undefined;
-      fixedPosts.push({ player, zone, targets: sortSpots(targets as CourtSpot[]) });
+      fixedPosts.push({ player, zone, targets: sortTargets(targets as FixedPostTarget[]) });
     }
     const order = value.order === "ordre" ? "ordre" : "aleatoire";
     let orderedSends: OrderedSend[] | undefined;
@@ -634,6 +805,7 @@ export function parseFixedPostSequence(value: Record<string, unknown>): FixedPos
       ...(orderedSends ? { orderedSends } : {}),
       ending: value.ending === "finir_point" ? "finir_point" : "boucle",
       generatedText,
+      ...withCues,
     };
   }
 
@@ -665,6 +837,7 @@ export function parseFixedPostSequence(value: Record<string, unknown>): FixedPos
       shuttlesPerRound: clampShuttles(typeof value.shuttlesPerRound === "number" ? value.shuttlesPerRound : DEFAULT_SHUTTLES_PER_ROUND),
       order: value.order === "aleatoire" ? "aleatoire" : "ordre",
       generatedText,
+      ...withCues,
     };
   }
   return undefined;

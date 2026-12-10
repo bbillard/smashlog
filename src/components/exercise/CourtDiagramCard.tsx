@@ -105,9 +105,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: fonts.bodySemiBold,
   },
+  // Légendes des deux camps : passent à la ligne quand elles ne tiennent pas
+  // sur une seule (3-4 joueurs en poste fixe débordaient à droite — retour
+  // de test du 02/12).
   legendRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "space-between",
-    gap: 12,
+    columnGap: 12,
+    rowGap: 6,
   },
 });

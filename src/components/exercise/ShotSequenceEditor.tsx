@@ -16,12 +16,14 @@ import { fonts } from "@/src/theme/typography";
 import { CourtSide, SequenceEnding, SequencePlayer, SequenceStep, ShotSequence } from "@/src/types/index";
 import {
   directionLabel,
-  findInvalidStepIds,
+  errorSummary,
+  errorsByStep,
   nextPlayer,
   normalizeSteps,
   sequenceEnding,
   sequencePlayers,
   shotLabel,
+  validateSequence,
 } from "@/src/utils/exerciseSequence";
 import { createId } from "@/src/utils/id";
 
@@ -59,7 +61,11 @@ export function ShotSequenceEditor({ frame, value: sequence, onChange, playersCo
 
   const steps = sequence.steps;
   const players = sequencePlayers(playersCount);
-  const invalidIds = new Set(findInvalidStepIds(steps, playersCount));
+  // Relancée à chaque rendu, donc après chaque ajout, modification ou
+  // suppression : la séquence entière est revalidée (pas de correction auto).
+  const errors = validateSequence(sequence, playersCount);
+  const stepErrors = errorsByStep(errors);
+  const summary = errorSummary(errors);
 
   /** Toute modification de la liste repasse par normalizeSteps (fromSide). */
   function setSteps(next: SequenceStep[]) {
@@ -150,8 +156,23 @@ export function ShotSequenceEditor({ frame, value: sequence, onChange, playersCo
               ))}
             </View>
           </View>
+          {summary ? (
+            <View
+              accessibilityRole="alert"
+              style={[styles.banner, { borderColor: theme.danger, backgroundColor: "rgba(255,77,109,0.1)" }]}
+            >
+              <Ionicons name="alert-circle-outline" size={18} color={theme.danger} />
+              <View style={styles.flex}>
+                <Text style={[styles.bannerTitle, { color: theme.danger }]}>{summary}</Text>
+                <Text style={[styles.bannerText, { color: theme.secondaryText }]}>
+                  Touche un coup en rouge pour le corriger, puis valide.
+                </Text>
+              </View>
+            </View>
+          ) : null}
           {steps.map((step, index) => {
-            const invalid = invalidIds.has(step.id);
+            const error = stepErrors.get(step.id);
+            const invalid = !!error;
             return (
               <Pressable
                 key={step.id}
@@ -159,13 +180,18 @@ export function ShotSequenceEditor({ frame, value: sequence, onChange, playersCo
                 accessibilityLabel={`Modifier le coup ${index + 1}`}
                 style={[styles.stepRow, { backgroundColor: theme.surface, borderColor: invalid ? theme.danger : theme.border }]}
               >
-                <Text style={[styles.stepNumber, { color: theme.secondaryText }]}>{index + 1}</Text>
+                {/* Pastille du numéro en rouge pour un coup en erreur ; la pastille joueur garde sa couleur. */}
+                <View style={[styles.stepNumberPill, invalid ? { backgroundColor: theme.danger } : null]}>
+                  <Text style={[styles.stepNumber, { color: invalid ? theme.background : theme.secondaryText }]}>
+                    {index + 1}
+                  </Text>
+                </View>
                 <PlayerBadge player={step.player} size={30} />
                 <View style={styles.flex}>
                   <Text style={[styles.stepShot, { color: theme.text }]}>{shotLabel(step.shot)}</Text>
                   <Text style={[styles.stepMeta, { color: invalid ? theme.danger : theme.secondaryText }]}>
-                    {invalid
-                      ? "À corriger · touche pour modifier"
+                    {error
+                      ? error.message
                       : [
                           step.fromSide ? FROM_SIDE_LABELS[step.fromSide] : null,
                           step.direction ? directionLabel(step.direction) : "Sans direction",
@@ -187,11 +213,6 @@ export function ShotSequenceEditor({ frame, value: sequence, onChange, playersCo
           <Pressable onPress={() => openAdd()} style={expressStyles.addMore}>
             <Text style={[expressStyles.addMoreText, { color: theme.primary }]}>+ Ajouter un coup</Text>
           </Pressable>
-          {invalidIds.size > 0 ? (
-            <Text style={[expressStyles.errorText, { color: theme.danger }]}>
-              Certains coups ne peuvent plus suivre le coup précédent : corrige-les pour valider.
-            </Text>
-          ) : null}
         </View>
       )}
 
@@ -273,8 +294,31 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     paddingRight: 2,
   },
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  bannerTitle: {
+    fontSize: 14,
+    fontFamily: fonts.bodySemiBold,
+  },
+  bannerText: {
+    fontSize: 12,
+    fontFamily: fonts.bodyRegular,
+  },
+  stepNumberPill: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   stepNumber: {
-    width: 18,
     textAlign: "center",
     fontSize: 12,
     fontFamily: fonts.bodySemiBold,

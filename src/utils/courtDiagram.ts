@@ -74,6 +74,24 @@ export function courtLines(): DiagramSegment[] {
   ];
 }
 
+/**
+ * Lignes d'UN demi-terrain, pour le sélecteur de zones de la Saisie express :
+ * mêmes lignes que le schéma (courtLines), exprimées en distance au filet
+ * (y = 0 au filet, y = halfLength à la ligne de fond). Le filet lui-même n'en
+ * fait pas partie (dessiné à part, en haut).
+ */
+export function halfCourtLines(): DiagramSegment[] {
+  const { length: L, halfLength: N } = COURT;
+  const clip = (y: number) => Math.min(Math.max(y, N), L) - N;
+  return courtLines()
+    .filter((seg) => Math.max(seg.from.y, seg.to.y) > N)
+    .map((seg) => ({
+      from: { x: seg.from.x, y: clip(seg.from.y) },
+      to: { x: seg.to.x, y: clip(seg.to.y) },
+    }))
+    .filter((seg) => !(seg.from.y === seg.to.y && seg.from.y === 0));
+}
+
 /** Filet (légèrement débordant) et poteaux sur les lignes de côté de double. */
 export function courtNet(): { line: DiagramSegment; posts: DiagramPoint[] } {
   const { width: W, halfLength: N } = COURT;
@@ -475,6 +493,11 @@ export interface SceneArrow {
   approximate: boolean;
   /** Une pastille est posée au point d'arrivée : la pointe s'arrête avant. */
   endsAtBadge: boolean;
+  /**
+   * La flèche part d'une petite pastille (retour du joueur qui travaille en
+   * poste fixe) : le retrait au départ suit le rayon réduit.
+   */
+  startsAtSmallBadge?: boolean;
   /** Numéro affiché sur la flèche (envois « Dans l'ordre »). */
   number?: number;
 }
@@ -483,8 +506,13 @@ export interface SceneBadge {
   key: string;
   player: SequencePlayer;
   at: DiagramPoint;
-  /** Numéro du coup ou lettre du joueur. */
+  /** Numéro du coup ou lettre du joueur (vide : pastille sans libellé). */
   label: string;
+  /**
+   * « small » : petite pastille du joueur qui travaille dans une zone d'envoi
+   * du poste fixe, pour ne pas la confondre avec le relanceur.
+   */
+  size?: "small";
 }
 
 /** Mention posée sous un point (« distribue »), à une pastille de distance. */

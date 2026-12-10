@@ -1,4 +1,5 @@
 import { ExerciseSequence, FixedPostContinuous, SequencePlayer, ShotSequence } from "@/src/types/index";
+import { cueLabels } from "@/src/utils/exerciseCues";
 import {
   directionLabel,
   distributionLabel,
@@ -8,7 +9,10 @@ import {
 } from "@/src/utils/exerciseSequence";
 import {
   continuousSends,
+  expectedShots,
+  findTarget,
   isMultishuttleOrdered,
+  returnShotsListText,
   sendNumber,
   shuttlesLabel,
   spotKey,
@@ -43,6 +47,16 @@ export function diagramContextLine(sequence: ExerciseSequence): string {
 }
 
 /**
+ * Consignes affichées en puces en tête de la carte du terrain (vue plein
+ * écran et PNG), au-dessus de la légende du camp du haut, dans l'ordre du
+ * référentiel ; vide sans consigne. (Avant le 02/12 : dans la ligne de
+ * contexte de l'en-tête, peu lisible avec 3-4 consignes.)
+ */
+export function diagramContextCues(sequence: ExerciseSequence): string[] {
+  return cueLabels(sequence.cues);
+}
+
+/**
  * Titre de la liste sous le terrain : « Séquence · 5 coups »,
  * « B à l'avant centre · envois aléatoires », « Frappes de A · 3 ».
  */
@@ -68,10 +82,13 @@ function fixedPostListTitle(sequence: FixedPostContinuous): string {
 
 /**
  * Disposition de la liste : grille de 2 colonnes (séquence, envois du poste
- * fixe) ou une seule colonne (frappes du multivolant, lignes longues).
+ * fixe sans coups attendus) ou une seule colonne (lignes longues : frappes du
+ * multivolant, zones d'envoi dès qu'une zone a des coups attendus).
  */
 export function listLayout(sequence: ExerciseSequence): "grid" | "single" {
-  return sequence.kind === "poste_fixe" && sequence.distribution === "multivolant" ? "single" : "grid";
+  if (sequence.kind !== "poste_fixe") return "grid";
+  if (sequence.distribution === "multivolant") return "single";
+  return sequence.fixedPosts.some((p) => p.targets.some((t) => expectedShots(t).length > 0)) ? "single" : "grid";
 }
 
 // ─── Taille du terrain ───────────────────────────────────────────────────────
@@ -118,6 +135,8 @@ export type SequenceListItem =
       number?: number;
       /** « Fond gauche ». */
       label: string;
+      /** Coups attendus du joueur qui travaille, en gris : « smash, dégagement » ; absent = au choix. */
+      detail?: string;
     }
   | {
       kind: "ending";
@@ -140,7 +159,7 @@ export function sequenceListItems(sequence: ExerciseSequence): SequenceListItem[
 /**
  * Poste fixe :
  * - volant continu : une ligne par zone d'envoi (dans l'ordre des envois en
- *   « Dans l'ordre ») ;
+ *   « Dans l'ordre »), suivie de ses coups attendus en gris s'il y en a ;
  * - multivolant : une ligne par frappe (« Smash droit » en gras, « depuis le
  *   fond gauche » en gris), sans ligne de fin (l'information est dans l'en-tête).
  */
@@ -158,12 +177,15 @@ function fixedPostListItems(sequence: Exclude<ExerciseSequence, ShotSequence>): 
   }
   return continuousSends(sequence).map((send) => {
     const number = sendNumber(sequence, send.player, send.target);
+    const target = findTarget(sequence, send.player, send.target);
+    const shots = target ? expectedShots(target) : [];
     return {
       kind: "send",
       key: `${send.player}-${spotKey(send.target)}`,
       player: send.player,
       label: spotLabel(send.target),
       ...(number !== undefined ? { number } : {}),
+      ...(shots.length > 0 ? { detail: returnShotsListText(shots) } : {}),
     };
   });
 }

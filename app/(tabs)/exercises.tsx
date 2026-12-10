@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,12 +11,16 @@ import {
   View,
 } from "react-native";
 
+import { ExerciseImportModal } from "@/src/components/exercise/ExerciseImportModal";
 import { Screen } from "@/src/components/Screen";
+import { Toast } from "@/src/components/Toast";
 import { DEFAULT_LABELS } from "@/src/data/exerciseData";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
+import { importExercisesAsync, pickExerciseFileAsync } from "@/src/services/exerciseTransfer";
 import { getExercises } from "@/src/services/storage";
 import { fonts } from "@/src/theme/typography";
 import { Exercise } from "@/src/types/index";
+import { ImportCandidate, exerciseFileErrorMessage } from "@/src/utils/exerciseTransfer";
 
 const ORIENTATION_OPTIONS = [
   { label: "Tous", value: "all" },
@@ -86,8 +91,16 @@ function ExerciseCard({ exercise, onPress }: { exercise: Exercise; onPress: () =
         ) : null}
 
         <View style={styles.cardMeta}>
+          {/* Icône Ionicons plutôt qu'un emoji 👤/👥 : la police de l'app n'a
+              pas ces caractères, iOS affichait un carré « ? » (retour du 04/12). */}
+          <Ionicons
+            name={exercise.playersCount === 1 ? "person-outline" : "people-outline"}
+            size={13}
+            color={theme.secondaryText}
+            style={styles.cardMetaIcon}
+          />
           <Text style={[styles.cardMetaText, { color: theme.secondaryText }]}>
-            {exercise.playersCount === 1 ? "👤" : "👥"} {playersLabel(exercise.playersCount)}
+            {playersLabel(exercise.playersCount)}
             {exercise.orientation ? ` · ${exercise.orientation.charAt(0).toUpperCase() + exercise.orientation.slice(1)}` : ""}
           </Text>
           {exercise.level ? (
@@ -113,6 +126,11 @@ export default function ExercisesScreen() {
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
   const [selectedOrientations, setSelectedOrientations] = useState<OrientationFilter[]>([]);
   const [selectedPlayersCounts, setSelectedPlayersCounts] = useState<PlayersCountFilter[]>([]);
+  const [importCandidates, setImportCandidates] = useState<ImportCandidate[] | null>(null);
+  const [importSkippedCount, setImportSkippedCount] = useState(0);
+  const [isPicking, setIsPicking] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const loadExercises = useCallback(async () => {
     setIsLoading(true);
@@ -155,6 +173,57 @@ export default function ExercisesScreen() {
     });
   }, [exercises, search, selectedLabels, selectedOrientations, selectedPlayersCounts]);
 
+  /**
+   * Import d'exercices (ticket v1.4.1 « Import/export d'exercices ») :
+   * sélection du fichier, validation, puis écran de confirmation.
+   */
+  async function handlePickImportFile() {
+    if (isPicking) return;
+    setIsPicking(true);
+    try {
+      const picked = await pickExerciseFileAsync();
+      if (picked.status === "canceled") return;
+      if (picked.status === "invalid_json") {
+        const { title, body } = exerciseFileErrorMessage("not_smashlog");
+        Alert.alert(title, body);
+        return;
+      }
+      if (picked.result.status === "error") {
+        const { title, body } = exerciseFileErrorMessage(picked.result.error);
+        Alert.alert(title, body);
+        return;
+      }
+      setImportSkippedCount(picked.result.skippedCount);
+      setImportCandidates(picked.result.candidates);
+    } catch {
+      Alert.alert("Erreur", "Impossible de lire ce fichier.");
+    } finally {
+      setIsPicking(false);
+    }
+  }
+
+  async function handleConfirmImport() {
+    if (!importCandidates || isImporting) return;
+    setIsImporting(true);
+    try {
+      const imported = await importExercisesAsync(importCandidates);
+      setImportCandidates(null);
+      // Retour à la liste : réinitialise les filtres pour que les exercices
+      // importés, placés en tête, soient visibles.
+      setSearch("");
+      setSelectedLabels([]);
+      setSelectedOrientations([]);
+      setSelectedPlayersCounts([]);
+      await loadExercises();
+      const n = imported.length;
+      setToastMessage(`${n} exercice${n > 1 ? "s" : ""} importé${n > 1 ? "s" : ""}`);
+    } catch {
+      Alert.alert("Erreur", "Impossible d'importer les exercices.");
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
   function toggleLabel(label: string) {
     setSelectedLabels((prev) =>
       prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label],
@@ -193,9 +262,31 @@ export default function ExercisesScreen() {
     <Screen>
       {/* ─── Header ─── */}
       <View style={[styles.header, { borderBottomColor: theme.border }]}>
-        <Text style={[styles.title, { color: theme.text }]}>Mes exercices</Text>
+        {/* Titre sur une ligne, même taille que les autres onglets ; filet de
+            sécurité sur petit écran (réduction automatique plutôt que retour
+            à la ligne). */}
+        <Text style={[styles.title, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+          Mes exercices
+        </Text>
+        <Pressable
+          onPress={handlePickImportFile}
+          disabled={isPicking}
+          accessibilityRole="button"
+          accessibilityLabel="Importer des exercices"
+          style={[styles.importBtn, { borderColor: theme.border, opacity: isPicking ? 0.6 : 1 }]}
+          hitSlop={8}
+        >
+          {/* Icône seule (libellé d'accessibilité « Importer des exercices ») :
+              avec le texte « Importer », le titre passait sur deux lignes.
+              Dossier ouvert (« ouvrir un fichier ») plutôt que flèche dans une
+              boîte, qui évoque un téléchargement ; la flèche inversée serait
+              l'icône Partager d'iOS (retour de test du 02/12). */}
+          <Ionicons name="folder-open-outline" size={18} color={theme.text} />
+        </Pressable>
         <Pressable
           onPress={() => router.push("/exercise/new")}
+          accessibilityRole="button"
+          accessibilityLabel="Nouvel exercice"
           style={[styles.addBtn, { backgroundColor: theme.primary }]}
           hitSlop={8}
         >
@@ -381,6 +472,15 @@ export default function ExercisesScreen() {
           </>
         ) : null}
       </ScrollView>
+
+      <ExerciseImportModal
+        candidates={importCandidates}
+        skippedCount={importSkippedCount}
+        isImporting={isImporting}
+        onConfirm={handleConfirmImport}
+        onClose={() => setImportCandidates(null)}
+      />
+      <Toast message={toastMessage} onHide={() => setToastMessage(null)} />
     </Screen>
   );
 }
@@ -400,6 +500,14 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontFamily: fonts.displayExtraBold,
     letterSpacing: -0.4,
+  },
+  importBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   addBtn: {
     width: 34,
@@ -510,6 +618,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+  },
+  cardMetaIcon: {
+    marginRight: -4,
   },
   cardMetaText: {
     fontSize: 11,

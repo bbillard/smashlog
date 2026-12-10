@@ -4,6 +4,7 @@ import { Alert, Modal, Platform, Pressable, StyleSheet, Text, View } from "react
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourtIcon } from "@/src/components/exercise/CourtIcon";
+import { CuePicker } from "@/src/components/exercise/CuePicker";
 import { ExpressFrame, OptionCard, SectionLabel, expressStyles } from "@/src/components/exercise/ExpressEntryParts";
 import { FixedPostEditor } from "@/src/components/exercise/FixedPostEditor";
 import { MultishuttleEditor } from "@/src/components/exercise/MultishuttleEditor";
@@ -14,12 +15,12 @@ import { ExerciseSequence, SequenceDistribution } from "@/src/types/index";
 import {
   ExpressDraft,
   ExpressKind,
-  createEmptyDraft,
   draftFromSequence,
   finalizeExpressDraft,
   generateExpressText,
   hasExpressData,
   isExpressDraftValid,
+  switchDraft,
 } from "@/src/utils/expressEntry";
 
 interface ExpressEntryModalProps {
@@ -84,12 +85,16 @@ function ExpressEntryContent({
   const [draft, setDraft] = useState<ExpressDraft>(() => draftFromSequence(initialSequence, playersCount));
   const multishuttle = draft.distribution === "multivolant";
 
-  /** Change de mode : brouillon vide du nouveau mode, après confirmation si des données sont saisies. */
+  /**
+   * Change de mode : brouillon vide du nouveau mode, après confirmation si des
+   * données sont saisies. Les consignes sont conservées (switchDraft) : elles
+   * ne dépendent pas du mode.
+   */
   function switchTo(distribution: SequenceDistribution, kind: ExpressKind) {
     // La séquence de coups n'existe qu'en volant continu.
     const nextKind: ExpressKind = distribution === "multivolant" ? "poste_fixe" : kind;
     if (distribution === draft.distribution && nextKind === draft.kind) return;
-    const apply = () => setDraft(createEmptyDraft(distribution, nextKind, playersCount));
+    const apply = () => setDraft(switchDraft(draft, distribution, nextKind, playersCount));
     if (hasExpressData(draft)) confirmClear(apply);
     else apply();
   }
@@ -122,7 +127,8 @@ function ExpressEntryContent({
         </View>
       </View>
 
-      {/* 2e choix — Type d'exercice. En multivolant, le poste fixe est imposé. */}
+      {/* 2e choix — Type d'exercice. En multivolant, le poste fixe est imposé
+          (« Séquence de coups » grisée). */}
       <View style={expressStyles.section}>
         <SectionLabel>Type d'exercice</SectionLabel>
         <View style={expressStyles.twoCols}>
@@ -131,6 +137,9 @@ function ExpressEntryContent({
             disabled={multishuttle}
             label="Séquence de coups"
             hint="Chaque coup, dans l'ordre"
+            // Pas de mention « Indisponible en multivolant » : le grisé suffit, et
+            // une ligne en plus agrandissait la carte (les deux cartes changeaient
+            // de taille au passage en multivolant).
             onPress={() => switchTo(draft.distribution, "sequence")}
           />
           <OptionCard
@@ -146,6 +155,7 @@ function ExpressEntryContent({
 
   const frame: ExpressFrame = {
     choices,
+    cues: <CuePicker value={draft.cues} onChange={(cues) => setDraft({ ...draft, cues })} />,
     preview: generateExpressText(draft, playersCount),
     canValidate: isExpressDraftValid(draft, playersCount),
     onValidate: () => {

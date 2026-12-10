@@ -1,23 +1,28 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ScrollHintView } from "@/src/components/ScrollHintView";
 import { PlayerBadge } from "@/src/components/exercise/PlayerBadge";
 import { SEQUENCE_PLAYER_COLORS, SEQUENCE_PLAYER_COLORS_BG } from "@/src/constants/sequenceColors";
 import { DIRECTION_SLOTS, SHOTS } from "@/src/data/shots";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
 import { fonts } from "@/src/theme/typography";
-import { CourtSide, CourtZone, SequencePlayer, SequenceStep, ShotDirection, ShotId } from "@/src/types/index";
+import { CourtSide, SequencePlayer, SequenceStep, ShotDirection, ShotId } from "@/src/types/index";
 import {
   defaultFromSide,
   directionContextAt,
   directionLabel,
   isDirectionAllowed,
+  isPlayerAllowed,
   isShotAvailable,
   needsFromSide,
+  nextPlayer,
+  playerSides,
   requiredStartZones,
   sequencePlayers,
+  zonesPhrase,
 } from "@/src/utils/exerciseSequence";
 
 export type ShotDraft = Omit<SequenceStep, "id">;
@@ -51,12 +56,6 @@ const FROM_SIDE_OPTIONS: readonly { value: CourtSide; label: string }[] = [
   { value: "droite", label: "Droite" },
 ];
 
-const ZONE_PHRASES: Record<CourtZone, string> = {
-  avant: "l'avant",
-  milieu: "le milieu",
-  fond: "le fond",
-};
-
 /**
  * Panneau du bas de saisie d'un coup, affiché par-dessus la modale « Saisie
  * express » (overlay plutôt que Modal imbriquée, plus fiable sur iOS).
@@ -67,7 +66,7 @@ const ZONE_PHRASES: Record<CourtZone, string> = {
  * - Grille : TOUJOURS les 12 coups, même ordre, même place ; les coups
  *   impossibles sont grisés (isShotAvailable).
  * - Direction : trois boutons fixes dont les libellés suivent la position du
- *   frappeur (côté → Droit / Croisé / Centre, centre → Gauche / Centre /
+ *   frappeur (côté → Croisé / Centre / Droit, centre → Gauche / Centre /
  *   Droite), cf. directionContextAt.
  * - Le parent remonte ce composant (prop `key`) à chaque nouveau coup pour
  *   réinitialiser la sélection.
@@ -89,11 +88,19 @@ export function ShotPicker({
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const players = sequencePlayers(playersCount);
+  // 3-4 joueurs : une seule ligne de pastilles, pour que le panneau tienne à l'écran.
+  const compactPlayers = players.length > 2;
+  // Trait de séparation des camps (null au coup n°1 : aucun camp fixé).
+  const sides = playerSides(previousSteps, index, playersCount);
   const previousShot = previousSteps[index - 1]?.shot;
 
-  // Joueur absent (nombre de joueurs réduit après coup) : premier joueur présent.
+  // Joueur absent (nombre de joueurs réduit après coup) ou qui violerait
+  // l'alternance des camps (coup rouvert pour être corrigé) : on présélectionne
+  // le joueur alterné, l'utilisateur valide lui-même la correction.
   const [player, setPlayer] = useState<SequencePlayer>(
-    players.includes(initial.player) ? initial.player : players[0] ?? "A",
+    isPlayerAllowed(previousSteps, index, initial.player, playersCount)
+      ? initial.player
+      : nextPlayer(previousSteps, playersCount, index),
   );
   const [shot, setShot] = useState<ShotId | undefined>(
     initial.shot && isShotAvailable(initial.shot, previousShot, index) ? initial.shot : undefined,
@@ -111,7 +118,39 @@ export function ShotPicker({
     direction && isDirectionAllowed(direction, context) ? direction : undefined;
 
   const zones = requiredStartZones(previousShot);
-  const zonesHint = index > 0 && zones ? `· joué depuis ${zones.map((z) => ZONE_PHRASES[z]).join(" ou ")}` : null;
+  const zonesHint = index > 0 && zones ? `· joué depuis ${zonesPhrase(zones)}` : null;
+
+  /** Bouton d'un joueur dans « Qui joue ? » (grisé s'il violerait l'alternance). */
+  function renderPlayer(p: SequencePlayer) {
+    const selected = p === player;
+    const allowed = isPlayerAllowed(previousSteps, index, p, playersCount);
+    return (
+      <Pressable
+        key={p}
+        disabled={!allowed}
+        onPress={() => setPlayer(p)}
+        accessibilityRole="button"
+        accessibilityLabel={`Joueur ${p}`}
+        accessibilityState={{ selected, disabled: !allowed }}
+        style={[
+          styles.playerChip,
+          compactPlayers && styles.playerChipCompact,
+          {
+            borderColor: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.border,
+            backgroundColor: selected ? SEQUENCE_PLAYER_COLORS_BG[p] : "transparent",
+            opacity: allowed ? 1 : 0.3,
+          },
+        ]}
+      >
+        <PlayerBadge player={p} size={compactPlayers ? 26 : 22} />
+        {compactPlayers ? null : (
+          <Text style={[styles.chipText, { color: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.text }]}>
+            Joueur {p}
+          </Text>
+        )}
+      </Pressable>
+    );
+  }
 
   function draft(): ShotDraft | null {
     if (!shot) return null;
@@ -149,7 +188,12 @@ export function ShotPicker({
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollHintView
+          fadeColor={theme.surface}
+          containerStyle={{ flexShrink: 1 }}
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Qui joue */}
           <View style={styles.section}>
             <Text style={[styles.sectionLabel, { color: theme.tertiaryText }]}>
@@ -158,32 +202,29 @@ export function ShotPicker({
                 · alterné automatiquement
               </Text>
             </Text>
-            <View style={styles.playersGrid}>
-              {players.map((p) => {
-                const selected = p === player;
-                return (
-                  <Pressable
-                    key={p}
-                    onPress={() => setPlayer(p)}
-                    accessibilityState={{ selected }}
-                    style={[
-                      styles.playerChip,
-                      {
-                        borderColor: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.border,
-                        backgroundColor: selected ? SEQUENCE_PLAYER_COLORS_BG[p] : "transparent",
-                      },
-                    ]}
-                  >
-                    <PlayerBadge player={p} size={22} />
-                    <Text
-                      style={[styles.chipText, { color: selected ? SEQUENCE_PLAYER_COLORS[p] : theme.text }]}
-                    >
-                      Joueur {p}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            {/* Tous les joueurs restent affichés ; ceux qui violeraient
+                l'alternance des camps sont grisés (comme les coups).
+                À 3-4 joueurs, une seule ligne de pastilles compactes (sans
+                « Joueur X ») : sur deux lignes, la direction sortait de l'écran
+                au coup n°1. À partir du coup 2, un trait vertical sépare les
+                deux camps (playerSides) : camp du coup n°1 à gauche. */}
+            {sides ? (
+              <View style={styles.campsRow}>
+                <View style={[styles.campSide, { flex: Math.max(sides.left.length, 1) }]}>
+                  {sides.left.map(renderPlayer)}
+                </View>
+                <View
+                  style={[styles.campDivider, { backgroundColor: theme.border }]}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                />
+                <View style={[styles.campSide, { flex: Math.max(sides.right.length, 1) }]}>
+                  {sides.right.map(renderPlayer)}
+                </View>
+              </View>
+            ) : (
+              <View style={styles.playersGrid}>{players.map(renderPlayer)}</View>
+            )}
           </View>
 
           {/* Depuis — coup n°1 et coup qui suit un « Au choix » */}
@@ -296,7 +337,7 @@ export function ShotPicker({
               })}
             </View>
           </View>
-        </ScrollView>
+        </ScrollHintView>
 
         <View style={styles.footer}>
           {mode === "add" ? (
@@ -439,6 +480,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
+  },
+  campsRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 10,
+  },
+  campSide: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  campDivider: {
+    width: 1,
+    borderRadius: 1,
+  },
+  playerChipCompact: {
+    flexBasis: 0,
   },
   chipText: {
     fontSize: 14,

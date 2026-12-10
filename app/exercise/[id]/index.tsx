@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Alert,
   Image,
@@ -13,14 +13,17 @@ import {
   View,
 } from "react-native";
 
+import { ActionBar } from "@/src/components/ActionBar";
 import { CourtDiagramCard } from "@/src/components/exercise/CourtDiagramCard";
+import { ExerciseShareSheet } from "@/src/components/exercise/ExerciseShareSheet";
 import { FixedPostDetails } from "@/src/components/exercise/FixedPostDetails";
+import { SchemaPngExporter, SchemaPngExporterHandle } from "@/src/components/exercise/SchemaPngExporter";
 import { SequenceTimeline } from "@/src/components/exercise/SequenceTimeline";
 import { LoadingView } from "@/src/components/LoadingView";
-import { PrimaryButton } from "@/src/components/PrimaryButton";
 import { Screen } from "@/src/components/Screen";
 import { SectionCard } from "@/src/components/SectionCard";
 import { useAppTheme } from "@/src/hooks/useAppTheme";
+import { shareExerciseFileAsync } from "@/src/services/exerciseTransfer";
 import { deleteExercise, getExerciseById } from "@/src/services/storage";
 import { fonts } from "@/src/theme/typography";
 import { Exercise } from "@/src/types/index";
@@ -41,10 +44,17 @@ const ORIENTATION_LABELS: Record<NonNullable<Exercise["orientation"]>, string> =
 };
 
 function playersLabel(count: number) {
-  if (count === 1) return "👤 Solo";
-  if (count === 2) return "👥 Duo";
-  return `👥 ${count} joueurs`;
+  if (count === 1) return "Solo";
+  if (count === 2) return "Duo";
+  return `${count} joueurs`;
 }
+
+/**
+ * Délai entre la fermeture de la feuille « Partager » et l'ouverture de la
+ * feuille de partage native : iOS refuse de présenter un partage pendant
+ * l'animation de fermeture d'une Modal.
+ */
+const SHARE_SHEET_DISMISS_DELAY_MS = 350;
 
 function Field({ label, value }: { label: string; value: string }) {
   const { theme } = useAppTheme();
@@ -76,9 +86,15 @@ function LabelChip({ label }: { label: string }) {
 function MetaChip({
   label,
   variant = "neutral",
+  icon,
 }: {
   label: string;
   variant?: "neutral" | "accent" | "cyan" | "gold";
+  /**
+   * Icône Ionicons avant le libellé. (Plus d'emoji 👤/👥 dans le texte : la
+   * police de l'app n'a pas ces caractères, iOS affichait un carré « ? ».)
+   */
+  icon?: keyof typeof Ionicons.glyphMap;
 }) {
   const { theme } = useAppTheme();
   const colors = {
@@ -90,6 +106,7 @@ function MetaChip({
 
   return (
     <View style={[chipStyles.chip, { backgroundColor: colors.bg }]}>
+      {icon ? <Ionicons name={icon} size={12} color={colors.text} /> : null}
       <Text style={[chipStyles.text, { color: colors.text }]}>{label}</Text>
     </View>
   );
@@ -97,6 +114,9 @@ function MetaChip({
 
 const chipStyles = StyleSheet.create({
   chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 7,
@@ -117,6 +137,8 @@ export default function ExerciseDetailScreen() {
   const [exercise, setExercise] = useState<Exercise | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
+  const [shareSheetVisible, setShareSheetVisible] = useState(false);
+  const schemaExporterRef = useRef<SchemaPngExporterHandle | null>(null);
   const backLabel = from === "session" ? "Séance" : "Mes exercices";
 
   useFocusEffect(
@@ -152,6 +174,29 @@ export default function ExerciseDetailScreen() {
         },
       ],
     );
+  }
+
+  function afterShareSheetClosed(action: () => void) {
+    setShareSheetVisible(false);
+    setTimeout(action, SHARE_SHEET_DISMISS_DELAY_MS);
+  }
+
+  function handleShareFile() {
+    afterShareSheetClosed(async () => {
+      if (!exercise) return;
+      const result = await shareExerciseFileAsync(exercise);
+      if (result.status === "unavailable") {
+        Alert.alert("Partage indisponible", "Le partage de fichiers n'est pas disponible sur cet appareil.");
+      } else if (result.status === "error") {
+        Alert.alert("Erreur", "Impossible d'exporter l'exercice.");
+      }
+    });
+  }
+
+  function handleShareSchema() {
+    afterShareSheetClosed(() => {
+      void schemaExporterRef.current?.exportPng();
+    });
   }
 
   async function confirmDelete() {
@@ -198,17 +243,6 @@ export default function ExerciseDetailScreen() {
     !!exercise.variantEasier?.trim() || !!exercise.variantHarder?.trim();
   const hasPhotos = exercise.photos && exercise.photos.length > 0;
   const hasSource = !!exercise.source?.trim();
-  const footer = (
-    <View style={styles.footerButtons}>
-      <PrimaryButton label="Modifier l'exercice" onPress={handleEdit} tone="secondary" />
-      <PrimaryButton
-        label={isDeleting ? "Suppression..." : "Supprimer l'exercice"}
-        onPress={handleDelete}
-        tone="danger"
-        disabled={isDeleting}
-      />
-    </View>
-  );
 
   return (
     <>
@@ -230,7 +264,7 @@ export default function ExerciseDetailScreen() {
           ),
         }}
       />
-      <Screen scrollable footer={footer} nativeHeader>
+      <Screen scrollable nativeHeader>
         <SectionCard>
           <View style={styles.summaryHeader}>
             <View style={styles.summaryHeading}>
@@ -239,9 +273,6 @@ export default function ExerciseDetailScreen() {
                 {exercise.labels.join(" · ")}
               </Text>
             </View>
-            <Pressable onPress={handleEdit}>
-              <Text style={[styles.editLink, { color: theme.primary }]}>Modifier</Text>
-            </Pressable>
           </View>
           <View style={styles.summaryChips}>
             {exercise.durationMinutes !== undefined ? (
@@ -250,12 +281,37 @@ export default function ExerciseDetailScreen() {
             {exercise.level !== undefined ? (
               <MetaChip label={LEVEL_LABELS[exercise.level]} variant="accent" />
             ) : null}
-            <MetaChip label={playersLabel(exercise.playersCount)} variant="cyan" />
+            <MetaChip
+              label={playersLabel(exercise.playersCount)}
+              variant="cyan"
+              icon={exercise.playersCount === 1 ? "person-outline" : "people-outline"}
+            />
             {exercise.orientation !== undefined ? (
               <MetaChip label={ORIENTATION_LABELS[exercise.orientation]} variant="gold" />
             ) : null}
           </View>
         </SectionCard>
+
+        {/* Actions de la fiche réunies sous le titre (variante A, retour du
+            04/12) : plus de lien « Modifier » dans la carte ni de gros boutons
+            en pied de page. « Partager » ouvre le même choix qu'avant
+            (fichier exercice / image du schéma) ; la suppression garde sa
+            confirmation. */}
+        <ActionBar
+          actions={[
+            { key: "edit", label: "Modifier", icon: "create-outline", tone: "primary", onPress: handleEdit, accessibilityLabel: "Modifier l'exercice" },
+            { key: "share", label: "Partager", icon: "share-outline", onPress: () => setShareSheetVisible(true), accessibilityLabel: "Partager l'exercice" },
+            {
+              key: "delete",
+              label: isDeleting ? "Suppression…" : "Supprimer",
+              icon: "trash-outline",
+              tone: "danger",
+              onPress: handleDelete,
+              disabled: isDeleting,
+              accessibilityLabel: "Supprimer l'exercice",
+            },
+          ]}
+        />
 
         {sequence ? (
           <CourtDiagramCard
@@ -361,6 +417,23 @@ export default function ExerciseDetailScreen() {
         ) : null}
       </Screen>
 
+      <ExerciseShareSheet
+        visible={shareSheetVisible}
+        canShareSchema={!!sequence}
+        onShareFile={handleShareFile}
+        onShareSchema={handleShareSchema}
+        onClose={() => setShareSheetVisible(false)}
+      />
+
+      {sequence ? (
+        <SchemaPngExporter
+          ref={schemaExporterRef}
+          sequence={sequence}
+          playersCount={exercise.playersCount}
+          exerciseName={exercise.name}
+        />
+      ) : null}
+
       {/* ── Lightbox ── */}
       <Modal
         visible={lightboxUri !== null}
@@ -415,10 +488,11 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 4,
   },
+  // Syne Bold (retour de test du 04/12) : plus lisible qu'ExtraBold pour un nom long.
   exerciseName: {
     fontSize: 20,
     lineHeight: 24,
-    fontFamily: fonts.displayExtraBold,
+    fontFamily: fonts.displayBold,
   },
   exerciseMeta: {
     fontSize: 14,
@@ -487,13 +561,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bodyRegular,
     flex: 1,
     lineHeight: 24,
-  },
-  footerButtons: {
-    gap: 12,
-  },
-  editLink: {
-    fontSize: 14,
-    fontFamily: fonts.bodySemiBold,
   },
   // Lightbox
   lightboxOverlay: {

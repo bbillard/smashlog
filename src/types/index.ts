@@ -83,6 +83,12 @@ export interface CourtSpot {
 
 export type SequenceDistribution = 'volant_continu' | 'multivolant';
 
+/**
+ * Consigne globale de l'exercice (référentiel src/data/cues.ts), commune à
+ * tous les modes de la Saisie express.
+ */
+export type CueId = 'en_retard' | 'replacement_centre' | 'donner_du_temps' | 'incertitude';
+
 /** Fin de séquence en volant continu. */
 export type SequenceEnding = 'boucle' | 'finir_point';
 
@@ -93,6 +99,12 @@ interface SequenceBase {
    * à la modification de la séquence s'il est resté intact.
    */
   generatedText: string;
+  /**
+   * Consignes cochées (ticket « Saisie express — consignes de l'exercice »).
+   * Absent ou vide = aucune consigne. Simple clé du jsonb `sequence`, sans
+   * migration : la relecture (parseCues) ignore les identifiants inconnus.
+   */
+  cues?: CueId[];
 }
 
 // Cas 1 — « Séquence de coups » (implémenté).
@@ -119,10 +131,29 @@ export interface ShotSequence extends SequenceBase {
 
 // Cas 2 — « Poste fixe » (défini ici, implémenté par le ticket dédié).
 
+/**
+ * Zone d'envoi d'un poste fixe (ticket « Poste fixe (volant continu) — coups
+ * attendus du joueur qui travaille par zone d'envoi »).
+ */
+export interface FixedPostTarget {
+  /** Zone, du point de vue du joueur qui travaille. */
+  zone: CourtSpot;
+  /**
+   * Coups attendus du joueur qui travaille depuis cette zone (plusieurs
+   * possibles). Absent ou vide = « Au choix ». Pas de direction : le retour
+   * vise toujours le poste fixe.
+   */
+  returnShots?: ShotId[];
+}
+
 export interface FixedPost {
   player: SequencePlayer;
   zone: CourtSpot;
-  targets: CourtSpot[];
+  /**
+   * Zones d'envoi. Ancien format `CourtSpot[]` (avant les coups attendus)
+   * converti à la relecture (parseFixedPostTarget, src/utils/fixedPost.ts).
+   */
+  targets: FixedPostTarget[];
 }
 
 export interface OrderedSend {

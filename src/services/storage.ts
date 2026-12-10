@@ -133,6 +133,22 @@ export async function addExercise(exercise: Exercise): Promise<void> {
   void syncExerciseUpsert(exercise, "insert");
 }
 
+/**
+ * Ajoute plusieurs NOUVEAUX exercices en tête de bibliothèque (import d'un
+ * fichier d'exercices, ticket v1.4.1 « Import/export d'exercices »). La liste
+ * « Mes exercices » suit l'ordre de stockage : les exercices importés y
+ * apparaissent donc en premier. Chaque exercice est poussé vers Supabase
+ * comme une création classique. Aucun exercice existant n'est modifié.
+ */
+export async function addExercises(incoming: Exercise[]): Promise<void> {
+  if (incoming.length === 0) return;
+  const exercises = await getExercises();
+  await persistExercises([...incoming, ...exercises]);
+  incoming.forEach((exercise) => {
+    void syncExerciseUpsert(exercise, "insert");
+  });
+}
+
 export async function updateExercise(id: string, updates: Partial<Exercise>): Promise<void> {
   const exercises = await getExercises();
   let next: Exercise | undefined;

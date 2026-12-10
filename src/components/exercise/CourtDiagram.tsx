@@ -20,7 +20,7 @@ import {
   quadraticPoint,
   toLandscape,
 } from "@/src/utils/courtDiagram";
-import { computeDiagramScene } from "@/src/utils/diagramScene";
+import { SMALL_BADGE_RATIO, computeDiagramScene } from "@/src/utils/diagramScene";
 import { generateExpressText } from "@/src/utils/expressEntry";
 
 interface CourtDiagramProps {
@@ -60,6 +60,8 @@ export function CourtDiagram({ sequence, playersCount, orientation, width }: Cou
   const project = (p: DiagramPoint): DiagramPoint => (landscape ? toLandscape(p) : p);
 
   const badgeRadius = (landscape ? 8 : 11) * pxToM;
+  // Petite pastille du joueur qui travaille (zones d'envoi du poste fixe).
+  const smallBadgeRadius = badgeRadius * SMALL_BADGE_RATIO;
   // Pastilles jamais superposées : écart minimal = un diamètre (+ le liseré).
   const minDistance = badgeRadius * 2 + 2 * pxToM;
   const scene = useMemo(
@@ -162,9 +164,9 @@ export function CourtDiagram({ sequence, playersCount, orientation, width }: Cou
         const color = SEQUENCE_PLAYER_COLORS[arrow.player];
         const geometry = arrowGeometry(project(arrow.from), project(arrow.to), {
           // Courbure calculée par le moteur (alternée, opposée pour deux
-          // trajets similaires ; éventail bombé vers l'extérieur en poste fixe).
+          // trajets similaires ; retours bombés vers l'extérieur en poste fixe).
           curvature: 0.12 * arrow.curvature,
-          trimStart: badgeRadius,
+          trimStart: arrow.startsAtSmallBadge ? smallBadgeRadius : badgeRadius,
           trimEnd: arrow.approximate ? 0 : arrow.endsAtBadge ? badgeRadius + 2 * pxToM : 1 * pxToM,
           headLength,
           headWidth,
@@ -215,21 +217,23 @@ export function CourtDiagram({ sequence, playersCount, orientation, width }: Cou
 
       {scene.badges.map((badge) => {
         const p = project(badge.at);
+        const small = badge.size === "small";
+        const badgeFontSize = small ? fontSize * SMALL_BADGE_RATIO : fontSize;
         return (
           <G key={badge.key}>
             <Circle
               cx={p.x}
               cy={p.y}
-              r={badgeRadius}
+              r={small ? smallBadgeRadius : badgeRadius}
               fill={SEQUENCE_PLAYER_COLORS[badge.player]}
               stroke={COURT_DIAGRAM_COLORS.background}
               strokeWidth={borderWidth}
             />
             <SvgText
               x={p.x}
-              y={p.y + fontSize * 0.35}
+              y={p.y + badgeFontSize * 0.35}
               textAnchor="middle"
-              fontSize={fontSize}
+              fontSize={badgeFontSize}
               fontFamily={fonts.displayBold}
               fontWeight="700"
               fill={SEQUENCE_PLAYER_ON_COLOR}

@@ -1,12 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import * as FileSystem from "expo-file-system/legacy";
 import { StatusBar } from "expo-status-bar";
 import { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -14,27 +11,21 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { captureRef } from "react-native-view-shot";
 
 import { courtDiagramAspect } from "@/src/components/exercise/CourtDiagram";
-import { SchemaExportView } from "@/src/components/exercise/SchemaExportView";
+import { SchemaPngExporter, SchemaPngExporterHandle } from "@/src/components/exercise/SchemaPngExporter";
 import {
   CARD_HORIZONTAL_RESERVE,
+  CARD_GAP,
   CARD_VERTICAL_RESERVE,
   SchemaCourtCard,
   SchemaHeader,
 } from "@/src/components/exercise/SchemaParts";
 import { LIST_SIDE_PADDING, SequenceShotList } from "@/src/components/exercise/SequenceShotList";
 import { SCHEMA_SCREEN_COLORS } from "@/src/constants/sequenceColors";
-import { shareImageAsync } from "@/src/services/sharing";
 import { fonts } from "@/src/theme/typography";
 import { ExerciseSequence } from "@/src/types/index";
-import {
-  exportCaptureSize,
-  exportFileName,
-  fitCourtWidth,
-  sequenceListTitle,
-} from "@/src/utils/diagramLayout";
+import { fitCourtWidth, sequenceListTitle } from "@/src/utils/diagramLayout";
 
 interface CourtDiagramModalProps {
   visible: boolean;
@@ -44,19 +35,15 @@ interface CourtDiagramModalProps {
   onClose: () => void;
 }
 
-function ensureFileUri(uri: string) {
-  return uri.startsWith("file://") ? uri : `file://${uri}`;
-}
-
 /**
  * Vue plein écran du schéma (écran 5 bis) : en-tête, carte du terrain qui
  * absorbe la hauteur restante (terrain dimensionné par la hauteur, dans ses
  * proportions réglementaires, légendes réservées), puis la liste des coups
  * sur 3 lignes.
  *
- * Export PNG : une vue dédiée (SchemaExportView) est rendue hors écran,
- * capturée à 1080 px de large puis renommée
- * smashlog-schema-[slug].png et proposée via la feuille de partage native.
+ * Export PNG : délégué à SchemaPngExporter (vue dédiée rendue hors écran,
+ * capturée à 1080 px puis partagée), aussi utilisé par le bouton « Partager »
+ * de la fiche exercice.
  */
 export function CourtDiagramModal({ visible, exerciseName, sequence, playersCount, onClose }: CourtDiagramModalProps) {
   const { width: windowWidth } = useWindowDimensions();
@@ -66,50 +53,23 @@ export function CourtDiagramModal({ visible, exerciseName, sequence, playersCoun
   // qui faisait passer l'en-tête sous l'encoche / la caméra frontale.
   const insets = useSafeAreaInsets();
   const [cardSize, setCardSize] = useState<{ width: number; height: number } | null>(null);
-  const exportRef = useRef<View | null>(null);
-  const [exportSize, setExportSize] = useState<{ width: number; height: number } | null>(null);
+  // Hauteur de la rangée des consignes dans la carte : le terrain se réduit
+  // d'autant (retour de test du 02/12, consignes déplacées au-dessus du terrain).
+  const [cuesHeight, setCuesHeight] = useState(0);
+  const hasCues = (sequence.cues?.length ?? 0) > 0;
+  const exporterRef = useRef<SchemaPngExporterHandle | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
   const courtWidth = cardSize
     ? fitCourtWidth({
         availableWidth: cardSize.width - CARD_HORIZONTAL_RESERVE,
-        availableHeight: cardSize.height - CARD_VERTICAL_RESERVE,
+        availableHeight: cardSize.height - CARD_VERTICAL_RESERVE - (hasCues ? cuesHeight + CARD_GAP : 0),
         aspect: courtDiagramAspect("portrait"),
       })
     : 0;
 
   async function handleExport() {
-    if (isExporting) return;
-    if (Platform.OS === "web") {
-      Alert.alert(
-        "Export non disponible sur le web",
-        "L'export PNG du schéma est réservé à l'application mobile pour l'instant.",
-      );
-      return;
-    }
-    setIsExporting(true);
-    try {
-      if (!exportRef.current || !exportSize) throw new Error("export_view_not_ready");
-      const captured = await captureRef(exportRef, {
-        format: "png",
-        quality: 1,
-        result: "tmpfile",
-        ...exportCaptureSize(exportSize),
-      });
-      let uri = ensureFileUri(captured);
-      if (FileSystem.cacheDirectory) {
-        // Nom de fichier lisible dans la feuille de partage.
-        const target = `${FileSystem.cacheDirectory}${exportFileName(exerciseName)}`;
-        await FileSystem.deleteAsync(target, { idempotent: true });
-        await FileSystem.copyAsync({ from: uri, to: target });
-        uri = target;
-      }
-      await shareImageAsync(uri, "Partager le schéma de l'exercice");
-    } catch {
-      Alert.alert("Export indisponible", "Impossible d'exporter le schéma pour le moment.");
-    } finally {
-      setIsExporting(false);
-    }
+    await exporterRef.current?.exportPng();
   }
 
   const actions = (
@@ -138,21 +98,13 @@ export function CourtDiagramModal({ visible, exerciseName, sequence, playersCoun
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
       <StatusBar style="light" />
       <View style={styles.root}>
-        {/* Vue d'export hors écran : jamais visible ni lue par les lecteurs d'écran. */}
-        <View
-          style={styles.offscreen}
-          pointerEvents="none"
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <SchemaExportView
-            ref={exportRef}
-            sequence={sequence}
-            playersCount={playersCount}
-            exerciseName={exerciseName}
-            onLayout={setExportSize}
-          />
-        </View>
+        <SchemaPngExporter
+          ref={exporterRef}
+          sequence={sequence}
+          playersCount={playersCount}
+          exerciseName={exerciseName}
+          onExportingChange={setIsExporting}
+        />
 
         <View style={[styles.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
           <View style={styles.headerWrap}>
@@ -164,6 +116,7 @@ export function CourtDiagramModal({ visible, exerciseName, sequence, playersCoun
             playersCount={playersCount}
             courtWidth={courtWidth}
             style={styles.card}
+            onCuesHeight={(h) => setCuesHeight((prev) => (Math.abs(prev - h) < 0.5 ? prev : h))}
             onLayout={(size) =>
               setCardSize((prev) =>
                 prev && prev.width === size.width && prev.height === size.height ? prev : size,
@@ -188,11 +141,6 @@ const styles = StyleSheet.create({
   },
   safe: {
     flex: 1,
-  },
-  offscreen: {
-    position: "absolute",
-    top: 0,
-    left: -10000,
   },
   headerWrap: {
     paddingTop: 8,
